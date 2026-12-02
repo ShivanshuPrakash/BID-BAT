@@ -5,13 +5,14 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const rating = require('./rating');
+const h2h = require('./h2h');
 
 const POOLS = ['Batsman', 'Bowler', 'All-rounder', 'Spinner'];
 const SQUAD_SIZES = [12, 15, 25];
 const BIG_JUMP = 500, BIG_LOCK = 3;   // lakh above the current price, and seconds of lock after such a bid
 const RESULT_GAP = 3.8;
-const EPIC_GAP = 6.6;                       // a few players get a longer, special sold animation
-const EPIC = new Set(['Virat Kohli']);
+// A few players get their own, longer sold animation (see public/legends.js). Gap = animation length + 0.4 s.
+const LEGEND_GAP = { 'Virat Kohli': 12.4, 'Jasprit Bumrah': 8.2, 'Hardik Pandya': 8.2, 'KL Rahul': 8.2, 'Rajat Patidar': 8.2, 'Bhuvneshwar Kumar': 8.2, 'Josh Hazlewood': 8.2, 'Shreyas Iyer': 8.2, 'Shubman Gill': 8.2, 'Rohit Sharma': 8.2, 'MS Dhoni': 8.2 };
 const FRANCHISES = {
   CSK:  { name: 'Chennai Super Kings',         c1: '#F9CD05', c2: '#0A4DA2' },
   MI:   { name: 'Mumbai Indians',              c1: '#005DA0', c2: '#D1AB3E' },
@@ -52,7 +53,7 @@ const P = (id) => PLAYERS.get(id);
 class Team {
   constructor(pid, name, teamName, purse, color) {
     Object.assign(this, { pid, name, teamName, token: hex(12), purse, color, selection: new Set(),
-      squad: new Map(), wishlist: new Set(), xi: [], impact: null, captain: null, keeper: null, saved: false, connected: true });
+      squad: new Map(), wishlist: new Set(), xi: [], impact: null, impact_bowl: null, captain: null, keeper: null, saved: false, connected: true });
   }
   overseasCount(ids) { let n = 0; for (const i of (ids ?? this.squad.keys())) if (P(i).overseas) n++; return n; }
   hasKeeper() { for (const i of this.squad.keys()) if (P(i).wicketkeeper) return true; return false; }
@@ -259,7 +260,7 @@ class Room {
       this.unsold.push(this.current);
       this.result = { player: this.current, status: 'UNSOLD' };
     }
-    this.step = 'result'; this.nextAt = now + (this.result.status === 'SOLD' && EPIC.has(this.result.player.name) ? EPIC_GAP : RESULT_GAP);
+    this.step = 'result'; this.nextAt = now + (this.result.status === 'SOLD' && LEGEND_GAP[this.result.player.name] ? LEGEND_GAP[this.result.player.name] : RESULT_GAP);
   }
   /** Advance time-based events. Returns true if state changed. */
   tick(now) {
@@ -313,15 +314,17 @@ class Room {
   }
 
   // ---- playing XI ----
-  setXI(pid, xi, impact = null, captain = null, keeper = null) {
+  // impact = the player you bring on if you bat first, impact_bowl = the one if you bowl first; the same player may be both
+  setXI(pid, xi, impact = null, captain = null, keeper = null, impactBowl = null) {
     if (!['auction', 'finished'].includes(this.phase)) fail('The auction has not started yet');
     const t = this.teams.get(pid);
     if (xi.length !== 11 || new Set(xi).size !== 11) fail('Playing XI needs exactly 11 different players');
     if (xi.some((i) => !t.squad.has(i))) fail('All XI players must be in your squad');
     if (t.overseasCount(xi) > 4) fail('Max 4 overseas players in the playing XI');
-    if (impact != null) {
-      if (!t.squad.has(impact) || xi.includes(impact)) fail('Impact player must be in your squad and outside the XI');
-      if (P(impact).overseas && t.overseasCount(xi) >= 4) fail('Overseas impact player is allowed only if the XI has 3 or fewer overseas players');
+    for (const imp of [impact, impactBowl]) {
+      if (imp == null) continue;
+      if (!t.squad.has(imp) || xi.includes(imp)) fail('Impact player must be in your squad and outside the XI');
+      if (P(imp).overseas && t.overseasCount(xi) >= 4) fail('Overseas impact player is allowed only if the XI has 3 or fewer overseas players');
     }
     if (captain == null || !xi.includes(captain)) fail('Pick a captain from the XI');
     const keepers = [...t.squad.keys()].filter((i) => P(i).wicketkeeper);
@@ -330,7 +333,7 @@ class Room {
       if (!xi.includes(keeper)) fail('Wicketkeeper must be in the XI');
       if (keepers.length && !P(keeper).wicketkeeper) fail("Choose one of your squad's wicketkeepers");
     } else if (keepers.length) fail('Pick a wicketkeeper from the XI');
-    Object.assign(t, { xi: [...xi], impact, captain, keeper, saved: true });
+    Object.assign(t, { xi: [...xi], impact, impact_bowl: impactBowl, captain, keeper, saved: true });
   }
   // lock the team as final; squads with fewer than 11 players can't set an XI, so they are saved as they are
   saveTeam(pid) {
@@ -390,6 +393,7 @@ class Room {
     for (const t of [a, b]) {
       t.xi = t.xi.filter((i) => t.squad.has(i));                  // traded-away players leave the XI; everyone else keeps their slot
       if (t.impact != null && !t.squad.has(t.impact)) t.impact = null;
+      if (t.impact_bowl != null && !t.squad.has(t.impact_bowl)) t.impact_bowl = null;
       if (t.captain != null && !t.squad.has(t.captain)) t.captain = null;
       if (t.keeper != null && !t.squad.has(t.keeper)) t.keeper = null;
     }
@@ -403,6 +407,17 @@ class Room {
     tr.status = 'cancelled';
   }
 
+  /** Head to head between two saved teams (used by the Compare / Play matches buttons). */
+  headToHead(aId, bId, n = 2000) {
+    const get = (id) => { const t = this.teams.get(String(id)); if (!t || t.removed) fail('Pick two teams'); return t; };
+    const a = get(aId), b = get(bId);
+    if (a === b) fail('Pick two different teams');
+    if (this.phase !== 'finished') fail('Head to head opens when the auction is over');
+    for (const t of [a, b]) if (!t.saved || !t.xi || t.xi.length !== 11) fail(`${t.teamName} has not saved a playing XI yet`);
+    const tv = (t) => ({ id: t.pid, squad: [...t.squad].map(([i]) => ({ ...P(i), id: i })), xi: t.xi, impact: t.impact, impact_bowl: t.impact_bowl });
+    return h2h.headToHead(tv(a), tv(b), this.settings.conditions, Math.max(200, Math.min(5000, Number(n) || 2000)));
+  }
+
   // ---- views ----
   view(viewer, now) {
     const pl = (i) => { const p = P(i); return { id: i, name: p.name, type: p.type, overseas: p.overseas, wicketkeeper: p.wicketkeeper, bat: p.bat || '', bowl: p.bowl || '', photo: photoOf(p), team: p.team || '', season: p.season || 0 }; };
@@ -411,7 +426,7 @@ class Room {
       purse: t.purse, connected: t.connected, is_host: t.pid === this.hostId,
       squad: [...t.squad].map(([i, price]) => ({ ...pl(i), price })),
       overseas: t.overseasCount(), no_keeper_flag: t.squad.size > 0 && !t.hasKeeper(),
-      xi: t.xi, impact: t.impact, captain: t.captain, keeper: t.keeper, saved: t.saved, removed: !!t.removed, selected_count: t.selection.size,
+      xi: t.xi, impact: t.impact, impact_bowl: t.impact_bowl, captain: t.captain, keeper: t.keeper, saved: t.saved, removed: !!t.removed, selected_count: t.selection.size,
     }));
     let cur = null;
     if (this.current != null) {

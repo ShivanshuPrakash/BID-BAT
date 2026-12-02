@@ -82,6 +82,13 @@ test('playing XI rules', () => {
   r.setXI(a, xi, pidOf('Avesh Khan'), xi[0], pidOf('Ishan Kishan'));
   assert.equal(r.teams.get(a).keeper, pidOf('Ishan Kishan'));
   throws(() => r.setXI(a, xi, null, xi[0], xi[2]), /wicketkeeper/i);
+  // two impact lists: one if you bat first, one if you bowl first; the same player may fill both
+  r.setXI(a, xi, pidOf('Avesh Khan'), xi[0], pidOf('Ishan Kishan'), pidOf('Avesh Khan'));
+  assert.equal(r.teams.get(a).impact, pidOf('Avesh Khan')); assert.equal(r.teams.get(a).impact_bowl, pidOf('Avesh Khan'));
+  r.setXI(a, xi, pidOf('Avesh Khan'), xi[0], pidOf('Ishan Kishan'), pidOf('Akash Deep'));
+  assert.equal(r.teams.get(a).impact_bowl, pidOf('Akash Deep'));
+  throws(() => r.setXI(a, xi, pidOf('Avesh Khan'), xi[0], pidOf('Ishan Kishan'), pidOf('Josh Hazlewood')), /Overseas impact/);
+  throws(() => r.setXI(a, xi, null, xi[0], pidOf('Ishan Kishan'), xi[3]), /outside the XI/);
 });
 test('auto keeper + no-keeper flag', () => {
   const r = mk(); r.phase = 'auction'; const a = r.hostId, b = [...r.teams.keys()][1];
@@ -243,7 +250,7 @@ test('rating uses the batting slot and conditions; impact and bench are separate
   const sq = names.map(by); const mk2 = (order) => ({ id: 'a', squad: sq, xi: order.map((n) => by(n).id), impact: by('Ravindra Jadeja').id });
   const xi = names.slice(0, 11);
   const g = rating.rankTeams([mk2(xi)], 'Dry, turning pitch (spin-friendly)')[0];
-  assert.equal(g.cats.length, 8); assert.ok(g.impact && g.bench);
+  assert.equal(g.cats.length, 8); assert.ok(g.impact && g.impact_bowl && g.bench);
   for (const c of g.cats) { assert.ok(c.pros.length && c.cons.length && c.summary); }
   // Narine at 7 is flagged as out of his usual role; at 1 he is a natural opener
   const at7 = g.cats.find((c) => c.key === 'fin');
@@ -269,4 +276,17 @@ test('host can switch the remaining players to a mixed order mid-auction', () =>
   assert.equal(r.view(r.hostId, 0).mixed, true);
   r.chooseNextPool(r.hostId, 'Spinner');
   assert.equal(r.view(r.hostId, 0).mixed, false);
+});
+
+test('head to head: same answer both ways, win chances add up, stronger side favoured', () => {
+  const h2h = require('../src/h2h.js'), pl = require('../data/players.json');
+  const g = (n) => pl.find((x) => x.name === n), mk = (id, ns) => { const sq = ns.map(g); return { id, squad: sq, xi: sq.map((p) => p.id) }; };
+  const A = mk('a', ['Phil Salt', 'Virat Kohli', 'Shubman Gill', 'KL Rahul', 'Hardik Pandya', 'Sunil Narine', 'Rashid Khan', 'Axar Patel', 'Jasprit Bumrah', 'Varun Chakravarthy', 'Mohammed Siraj']);
+  const rt = require('../src/rating.js'), weak = [...pl].sort((p, q) => rt._i.bestRating(p) - rt._i.bestRating(q)).slice(0, 11);
+  const W = { id: 'w', squad: weak, xi: weak.map((p) => p.id) };
+  const x = h2h.headToHead(A, W, '', 1000), y = h2h.headToHead(W, A, '', 1000);
+  assert.equal(x.sim.a_win + x.sim.b_win, 100);
+  assert.equal(x.sim.a_win, y.sim.b_win, 'same result when the order is swapped');
+  assert.ok(x.sim.a_win > 55, 'the star XI is favoured');
+  assert.equal(x.rows.length, 10);
 });

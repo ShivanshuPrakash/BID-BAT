@@ -20,7 +20,7 @@ server.listen(0, async () => {
     const gj = await wait(g, (m) => m.type === 'joined');
     await wait(h, (m) => m.type === 'state' && m.state.teams.length === 2);
     tx(h, { action: 'start_selection' });
-    const sel = await wait(g, (m) => m.type === 'state' && m.state.phase === 'selection'); assert.equal(sel.state.players.length, 401);
+    const sel = await wait(g, (m) => m.type === 'state' && m.state.phase === 'selection'); assert.equal(sel.state.players.length, 399);
     tx(h, { action: 'select_players', ids: [1, 2] }); tx(g, { action: 'select_players', ids: [2, 3] });
     await new Promise((r) => setTimeout(r, 300));
     tx(h, { action: 'close_selection' }); tx(h, { action: 'start_auction' });

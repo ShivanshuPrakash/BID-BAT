@@ -14,9 +14,47 @@ const path = require('path');
 let STATS = {};
 try { STATS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'stats.json'), 'utf8')); } catch { /* ranking disabled */ }
 
-const SHRINK = { high: 1, medium: 0.9, low: 0.7 };   // thin data pulls a rating toward the average
+// ---- ratings computed from real ball-by-ball IPL data (tools/build_stats.py -> data/computed.json) ----
+// Runs-above-average numbers are turned into 0-100 ratings (50 = league average). Players without enough IPL
+// data keep their older researched rating and are flagged "limited IPL data".
+let COMP = {};
+try { COMP = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'computed.json'), 'utf8')).players || {}; } catch { /* optional */ }
+const PLAYERS_RAW = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'players.json'), 'utf8')); } catch { return []; } })();
+const bat100 = (v) => Math.max(25, Math.min(92, 52 + v * 0.7));
+const bowl100 = (v) => Math.max(25, Math.min(92, 52 + v * 18));
+const kindFromBowl = (b, type) => (/^(OB|LB|SLA|LC|LBG|SLO|OS)$/.test(b || '') || type === 'Spinner' ? 'spin' : 'pace');
+for (const p of PLAYERS_RAW) {
+  const c = COMP[p.id]; if (!c || !c.ipl) continue;
+  const st = (STATS[p.id] = STATS[p.id] || {});
+  const old = st.ratings || {}, r = { allrounder: old.allrounder };
+  // Blend: recent form (decayed by season) with the 2016-26 career. Players still active (played 2025 or later) keep
+  // credit for a long record, so a proven match winner is not dropped for a quiet spell. Retired players fade fully.
+  const active = c.last >= 2025, cb = c.career.bat, cw = c.career.bowl;
+  const proven = { bat: cb.v_balls >= 1500, bowl: cw.v_overs >= 150 };
+  const wB = !active || cb.v_balls < 300 ? 1 : proven.bat ? 0.45 : 0.65;
+  const wW = !active || cw.v_overs < 40 ? 1 : proven.bowl ? 0.4 : 0.65;
+  const batV = wB * c.bat.v + (1 - wB) * cb.v, bowlV = wW * c.bowl.v + (1 - wW) * cw.v;
+  const shift = batV - c.bat.v, bat = { v: batV, pp: c.bat.pp + shift, mid: c.bat.mid + shift, death: c.bat.death + shift };
+  const bb = c.bat.balls, bo = c.bowl.overs;
+  const trend = (a, b, th) => (a == null || b == null ? 'flat' : a - b >= th ? 'up' : b - a >= th ? 'down' : 'flat');
+  st.data = { bat_balls: bb, bowl_overs: bo, ovpm: c.ovpm, bfreq: c.bfreq, bat: c.bat, bowl: c.bowl, pos: c.pos, last: c.last, raw: c.raw, x25: c.x25,
+    career: c.career, recent: c.recent, series: c.series, proven,
+    blend: { batV, bowlV, wB, wW, batTrend: trend(c.recent.bat.v, cb.v, 10), bowlTrend: trend(c.recent.bowl.v, cw.v, 0.5), active } };
+  if (bb >= 60 && c.pos != null) {
+    const o = 0.55 * bat.pp + 0.45 * bat.mid, m = 0.7 * bat.mid + 0.3 * bat.v, f = 0.6 * bat.death + 0.4 * bat.mid;
+    if (c.pos <= 3.0 || c.open_share >= 0.25) r.opening = bat100(o);
+    if (c.pos >= 1.4 && c.pos <= 6.2) r.middle_order = bat100(m);
+    if (c.pos >= 4.2) r.finishing = bat100(f);
+    if (r.opening == null && r.middle_order == null && r.finishing == null) r.middle_order = bat100(m);
+  } else { if (old.opening != null) r.opening = old.opening; if (old.middle_order != null) r.middle_order = old.middle_order; if (old.finishing != null) r.finishing = old.finishing; }
+  if (bo >= 6 && c.ovpm * c.bfreq >= 0.6) { r[kindFromBowl(p.bowl, p.type)] = bowl100(bowlV); }
+  else { if (old.pace != null && !c.bowl.overs) r.pace = old.pace; if (old.spin != null && !c.bowl.overs) r.spin = old.spin; }
+  st.ratings = r;
+  st.conf = bb >= 400 || bo >= 60 ? 'data_high' : bb >= 150 || bo >= 25 ? 'data_med' : 'data_low';
+}
+const SHRINK = { data_high: 1, data_med: 0.95, data_low: 0.75, high: 1, medium: 0.9, low: 0.7 };   // thin data pulls a rating toward the average
 const FLOOR = 35;
-const CUTS = { S: 67, A: 63, B: 58 };                // calibrated on random squads (see test/calibrate.js)
+const CUTS = { S: 57.1, A: 53.1, B: 49.3 };                // calibrated on random squads (see test/calibrate.js)
 const WEIGHTS = { open: 16, mid: 18, fin: 12, depth: 8, pace: 16, spin: 10, phases: 12, balance: 8 };
 
 const OFF = { opening: { middle_order: -4, finishing: -7 }, middle_order: { opening: -6, finishing: -8 }, finishing: { middle_order: -5, opening: -12 } };
@@ -47,7 +85,7 @@ const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 const r1 = (v) => Math.round(v * 10) / 10;
 const short = (t, n = 150) => { t = String(t || '').trim(); return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : t; };
 const dot = (t) => { t = String(t || '').trim(); return t && !/[.!?…]$/.test(t) ? t + '.' : t; };
-const verdictOf = (v) => (v >= 74 ? 'Excellent' : v >= 65 ? 'Strong' : v >= 56 ? 'Solid' : v >= 47 ? 'Average' : 'Weak');
+const verdictOf = (v) => (v >= 66 ? 'Excellent' : v >= 58 ? 'Strong' : v >= 52 ? 'Solid' : v >= 45 ? 'Average' : 'Weak');
 const names = (a) => (a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
 const formWorry = (p) => /poor|struggl|slump|dip\b|inconsistent|indifferent|patchy|unverified|no figures/i.test(S(p).form || '');
 const bestRating = (p) => Math.max(0, ...Object.values(R(p)).filter((x) => x != null));
@@ -83,7 +121,9 @@ function bowlProfile(p) {
   const kind = kindOf(p), r = R(p), s = S(p);
   if (!kind) return null;
   let q = kind === 'spin' ? r.spin : r.pace, overs = 0;
+  const dd = s.data, wl = dd ? dd.ovpm * dd.bfreq : null;
   if (p.type === 'Bowler' || p.type === 'Spinner') { overs = 4; q = q ?? 50; }
+  else if (dd && wl != null) { if (q == null) q = 45; overs = wl >= 2.5 ? 4 : wl >= 1.6 ? 3 : wl >= 0.8 ? 2 : wl >= 0.5 ? 1 : 0; }
   else if (p.type === 'All-rounder') {
     const a = r.allrounder; if (q == null) q = a != null ? 45 + (a - 50) * 0.4 : 45;
     overs = /batting all-rounder|batter who bowl|part-time/i.test(s.role || '') ? 2 : (a >= 80 && q >= 75 ? 4 : 3);
@@ -122,7 +162,23 @@ const lc = (t) => String(t || '').replace(/\.$/, '').replace(/^./, (c) => c.toLo
 const trumpBody = (p) => { const t = String(S(p).trump || '').trim(); if (!t) return ''; return t.length < 28 ? `known for ${lc(t)}.` : dot(short(t)); };
 const trumpOf = (p, nm) => { const b = trumpBody(p); return b ? `${nm}: ${b}` : ''; };
 const spotOf = (p, nm) => { const t = String(S(p).spot || '').trim(); if (!t) return ''; return t.length < 28 ? `${nm}: ${lc(t)} is the known weak point.` : `${nm}: ${dot(short(t))}`; };
+const pm = (v, d = 0) => (v >= 0 ? '+' : '') + v.toFixed(d);
+function dataNotes(p, rating, o) {
+  const d = S(p).data, nm = p.name, pros = [], cons = [];
+  if (!d || o.derived) return null;
+  if (o.slot != null && o.slot < 8 && d.bat_balls >= 60) {
+    const b = d.bat, role = o.slot < 2 ? 'opening' : o.slot < 5 ? 'middle' : 'finishing';
+    const best = ['pp', 'mid', 'death'].map((k) => [k, b[k], k === 'pp' ? 'the powerplay' : k === 'mid' ? 'the middle overs' : 'the death overs']).filter((x) => b[x[0] + '_balls'] >= 40).sort((x, y) => y[1] - x[1]);
+    if (b.v >= 15) pros.push(`${nm} (${Math.round(rating)}): scores about ${Math.round(b.v)} runs more than an average IPL batter per 100 balls${best.length ? `, best in ${best[0][2]}` : ''} (recent seasons weighted most).`);
+    else if (b.v <= -5 && rating < 56) cons.push(`${nm} (${Math.round(rating)}): scores about ${Math.round(-b.v)} runs fewer than an average IPL batter per 100 balls; weak for a ${role} slot.`);
+    if (best.length > 1 && best[best.length - 1][1] <= -12 && b.v < 25) cons.push(`${nm}: struggles in ${best[best.length - 1][2]} (${Math.round(best[best.length - 1][1])} per 100 balls).`);
+  }
+  if (d.bat_balls < 120 && d.bowl_overs < 20) cons.push(`${nm}: limited IPL data (${d.bat_balls} balls faced, ${Math.round(d.bowl_overs)} overs bowled in the weighted record), so the rating is cautious.`);
+  return { pros, cons };
+}
 function playerNotes(p, rating, o) {
+  const dn = dataNotes(p, rating, o);
+  if (dn) return dn;
   const s = S(p), pros = [], cons = [], nm = p.name;
   if (o.derived) {
     if (o.natural) cons.push(`${nm} is usually ${GRP_NAME[o.natural]}. At No. ${o.slot + 1} his rating (${Math.round(rating)}) is an estimate of how he fits this role, not his franchise record.`);
@@ -133,7 +189,7 @@ function playerNotes(p, rating, o) {
   if (!o.derived && s.spot && rating < 80) cons.push(spotOf(p, nm));
   else if (!o.derived && rating < 60) cons.push(`${nm} (${Math.round(rating)}) is below the level of a strong side at this spot.`);
   if (formWorry(p)) cons.push(`${nm}: recent form is a worry. ${dot(short(s.form, 140))}`);
-  if (s.conf === 'low') cons.push(`${nm}: limited public data, so this rating is cautious.`);
+  if (s.conf === 'low' || !COMP[p.id]?.ipl) cons.push(`${nm}: limited IPL data, so this rating is cautious.`);
   return { pros, cons };
 }
 function condLine(c, key, label) {
@@ -146,22 +202,53 @@ function section(key, label, score, players, pros, cons, paragraph) {
   return { key, label, score: r1(score), w: WEIGHTS[key], verdict: verdictOf(score), summary: paragraph, pros, cons, players };
 }
 
+
+// ---------- evidence shown under each section: real figures, overall (2016-26) vs last 3 seasons (2024-26) ----------
+const bandBat = (v) => (v >= 25 ? 'elite' : v >= 12 ? 'strong' : v >= 0 ? 'around average' : v >= -12 ? 'below average' : 'poor');
+const bandBowl = (v) => (v >= 1.2 ? 'elite' : v >= 0.5 ? 'strong' : v >= -0.3 ? 'around average' : v >= -1 ? 'below average' : 'poor');
+function evidenceFor(p, kind) {
+  const d = S(p).data;
+  if (!d) return { id: p.id, name: p.name, kind, limited: true, text: `${p.name}: limited IPL data, so the rating leans on the older researched profile and is cautious.` };
+  const bl = d.blend, rc = d.recent, cr = d.career;
+  const bowlKind = kind === 'bowl';
+  const cV = bowlKind ? cr.bowl.v : cr.bat.v, rV = bowlKind ? rc.bowl.v : rc.bat.v;
+  const band = bowlKind ? bandBowl : bandBat, trend = bowlKind ? bl.bowlTrend : bl.batTrend;
+  const cSmall = bowlKind ? cr.bowl.v_overs < 40 : cr.bat.v_balls < 300, rSmall = bowlKind ? rc.bowl.v_overs < 15 : rc.bat.v_balls < 100;
+  const prov = bowlKind ? d.proven.bowl : d.proven.bat;
+  const share = Math.round((1 - (bowlKind ? bl.wW : bl.wB)) * 100);
+  let verdict;
+  if (!bl.active) verdict = 'Not active in the last two IPL seasons, so only recent form counts and his old reputation has faded.';
+  else if (cSmall) verdict = rSmall ? 'Very little IPL data, so the rating is cautious.' : 'Short IPL record, rated mainly on the last 3 seasons.';
+  else if (prov && cV > (bowlKind ? 0.8 : 12) && trend === 'down') verdict = `Proven match winner over a long career. The last 3 seasons are a drop, so he is rated a little lower, but the long record keeps him high (about ${share}% of the rating is career).`;
+  else if (prov && cV > (bowlKind ? 0.8 : 12)) verdict = `Proven match winner: strong over the whole career and still delivering recently.`;
+  else if (trend === 'up' && !rSmall && rV < (bowlKind ? -0.3 : 0)) verdict = 'Improving on his career, but the last 3 seasons are still below the league average.';
+  else if (trend === 'up' && !rSmall) verdict = `Rising. The last 3 seasons are clearly better than his career, so current form lifts his rating${cSmall ? '' : `, though his shorter record holds it back (about ${share}% career)`}.`;
+  else if (trend === 'down') verdict = 'Dropping. The last 3 seasons are below his career level, so he is rated lower than his reputation.';
+  else if (/below|poor/.test(band(cV)) && /below|poor/.test(band(rV))) verdict = 'Below the league average in both periods, so he is rated low for this role.';
+  else verdict = cV >= (bowlKind ? 0.5 : 12) ? 'Consistent: career and recent form tell the same story.' : 'Steady, around the league level over both periods.';
+  const c = { bat: cr.bat, bowl: cr.bowl }, r = { bat: rc.bat, bowl: rc.bowl };
+  return { id: p.id, name: p.name, kind, rating: Math.round(bowlKind ? (R(p)[kindOf(p)] ?? 0) : bestRating(p)), verdict, trend, proven: prov,
+    overall: { v: cV, ...(bowlKind ? c.bowl : c.bat), band: band(cV) }, recent: { v: rV, ...(bowlKind ? r.bowl : r.bat), band: band(rV) },
+    series: d.series.map((x) => ({ y: x.y, v: bowlKind ? x.bowl : x.bat })) };
+}
+
 // ---------- the grade ----------
 function lineupOf(t) {
   const byId = new Map(t.squad.map((p) => [p.id, p]));
   if (t.xi && t.xi.length === 11 && t.xi.every((i) => byId.has(i))) {
-    return { xi: t.xi.map((i) => byId.get(i)), imp: t.impact != null ? byId.get(t.impact) || null : null,
-      bench: t.squad.filter((p) => !t.xi.includes(p.id) && p.id !== t.impact), full: true };
+    const imp = t.impact != null ? byId.get(t.impact) || null : null, impB = t.impact_bowl != null ? byId.get(t.impact_bowl) || null : null;
+    return { xi: t.xi.map((i) => byId.get(i)), imp, impB,
+      bench: t.squad.filter((p) => !t.xi.includes(p.id) && (!imp || p.id !== imp.id) && (!impB || p.id !== impB.id)), full: true };
   }
   // team not complete: grade the squad as it stands, best players first, no impact or bench
   const xi = [...t.squad].sort((a, b) => bestRating(b) - bestRating(a)).slice(0, 11);
-  return { xi, imp: null, bench: [], full: false };
+  return { xi, imp: null, impB: null, bench: [], full: false };
 }
 
 function gradeTeam(t, cond) {
   const c = cond || condOf('');
   const m = c.m;
-  const { xi, imp, bench, full } = lineupOf(t);
+  const { xi, imp, impB, bench, full } = lineupOf(t);
   const slots = xi.map((p, i) => ({ p, i, ...batAt(p, i, m) }));
   const bowlers = xi.map(bowlProfile).filter(Boolean);
   const bp = (p) => bowlers.find((b) => b.p.id === p.id);
@@ -269,34 +356,39 @@ function gradeTeam(t, cond) {
   const score = r1(total);
   const tier = score >= CUTS.S ? 'S' : score >= CUTS.A ? 'A' : score >= CUTS.B ? 'B' : 'C';
 
-  // --- impact player (not part of the XI score)
-  let impact = null;
-  if (full) {
-    if (!imp) impact = { score: 0, verdict: 'None chosen', name: null, summary: 'No impact player was chosen, so the team has no way to change the game mid-match.', pros: [], cons: ['A free substitution is wasted.'] };
-    else {
-      const bpI = bowlProfile(imp), kindI = bpI ? bpI.kind : null;
-      const batBest = Math.max(...['opening', 'middle_order', 'finishing'].map((k) => (R(imp)[k] != null ? sh(imp, R(imp)[k]) + m[k] : 0)), batBase(imp));
-      const bowlBest = bpI ? clamp(bpI.q + (kindI === 'spin' ? m.spin : m.pace)) : 0;
-      const base = Math.max(batBest, bowlBest), role = batBest >= bowlBest ? 'batting' : kindI + ' bowling';
-      const weakest = [['pace', paceS.score], ['spin', spinS.score], ['bat', avg([fin.score, depth.score])]].sort((a, b) => a[1] - b[1])[0][0];
-      const pros = [], cons = [];
-      let fit = 0;
-      if (bowlBest >= 60 && weakest === kindI) { fit += 9; pros.push(`Fills the weakest part of the XI: the ${kindI} attack.`); }
-      if (batBest >= 62 && weakest === 'bat') { fit += 9; pros.push('Fills the weakest part of the XI: late hitting and depth.'); }
+  // --- impact players (not part of the XI score). If you bat first the impact player comes on when you field
+  // (judged mostly as a bowler); if you bowl first he comes on when you chase (judged mostly as a batter).
+  const gradeImpact = (pl, scen) => {
+    const when = scen === 'bat' ? 'If you bat first' : 'If you bowl first';
+    if (!pl) return { scenario: scen, score: 0, verdict: 'None chosen', name: null, summary: `${when}: no impact player was chosen, so the team has no way to change the game.`, pros: [], cons: ['A free substitution is wasted.'] };
+    const bpI = bowlProfile(pl), kindI = bpI ? bpI.kind : null;
+    const batBest = Math.max(...['opening', 'middle_order', 'finishing'].map((k) => (R(pl)[k] != null ? sh(pl, R(pl)[k]) + m[k] : 0)), batBase(pl));
+    const bowlBest = bpI ? clamp(bpI.q + (kindI === 'spin' ? m.spin : m.pace)) : 0;
+    const wantBowl = scen === 'bat', skill = wantBowl ? bowlBest : batBest, other = wantBowl ? batBest : bowlBest;
+    const role = wantBowl ? (kindI ? kindI + ' bowler' : 'bowler') : 'batter';
+    const pros = [], cons = [], s = S(pl);
+    let fit = 0;
+    if (wantBowl) {
+      const weakest = [['pace', paceS.score], ['spin', spinS.score]].sort((a, z) => a[1] - z[1])[0];
+      if (kindI === weakest[0] && bowlBest >= 60) { fit += 9; pros.push(`Fills the weakest part of the attack: ${kindI} bowling.`); }
       if (kindI === 'spin' && c.m.spin >= 4) { fit += 6; pros.push(`Brings extra spin on ${c.name}, exactly the swap a captain makes.`); }
       if (kindI === 'pace' && c.m.pace >= 3) { fit += 5; pros.push(`Brings extra pace on ${c.name}.`); }
+      if (kindI === 'spin' && c.m.spin <= -3) { fit -= 4; cons.push(`${c.name[0].toUpperCase()}${c.name.slice(1)} does not help spin, so a spinner is a less useful choice.`); }
+    } else {
+      const weak = avg([fin.score, depth.score]);
+      if (weak < 62 && batBest >= 62) { fit += 9; pros.push('Fills the weakest part of the batting: late hitting and depth.'); }
       if (/dry, hard|flat|dew/.test(c.name || '') && batBest >= 68) { fit += 3; pros.push(`A hitter is useful on ${c.name}.`); }
-      if (kindI === 'spin' && c.m.spin <= -3) { fit -= 4; cons.push(`${c.name[0].toUpperCase()}${c.name.slice(1)} does not help spin, so a spinner is a less useful impact choice.`); }
-      const s = S(imp);
-      if (base >= 70 && s.trump) pros.push(trumpOf(imp, imp.name));
-      if (s.spot) cons.push(spotOf(imp, imp.name));
-      if (formWorry(imp)) cons.push(`${imp.name}: recent form is a worry. ${dot(short(s.form, 140))}`);
-      if (!pros.length) pros.push(`${imp.name} is a ${role} option (${Math.round(base)}), but he does not fix a specific gap.`);
-      const sc = clamp(base + fit);
-      impact = { score: r1(sc), verdict: verdictOf(sc), name: imp.name, id: imp.id,
-        summary: `${imp.name} (${Math.round(base)} as a ${role} option). ${verdictOf(sc)} impact choice${c.name ? ` for ${c.name}` : ''}.`, pros, cons: cons.length ? cons : ['No obvious weakness.'] };
     }
-  }
+    if (skill + 8 < other) { fit -= 8; cons.push(`${pl.name} is better as a ${wantBowl ? 'batter' : 'bowler'}, which is not what this situation needs.`); }
+    if (skill >= 70 && s.trump) pros.push(trumpOf(pl, pl.name));
+    if (s.spot) cons.push(spotOf(pl, pl.name));
+    if (formWorry(pl)) cons.push(`${pl.name}: recent form is a worry. ${dot(short(s.form, 140))}`);
+    if (!pros.length) pros.push(`${pl.name} is a usable ${role} (${Math.round(skill)}), but he does not fix a specific gap.`);
+    const sc = clamp(skill + fit);
+    return { scenario: scen, score: r1(sc), verdict: verdictOf(sc), name: pl.name, id: pl.id,
+      summary: `${when}: ${pl.name} comes on as a ${role} (${Math.round(skill)}). ${verdictOf(sc)} choice${c.name ? ` for ${c.name}` : ''}.`, pros, cons: cons.length ? cons : ['No obvious weakness.'] };
+  };
+  const impact = full ? gradeImpact(imp, 'bat') : null, impactBowl = full ? gradeImpact(impB, 'bowl') : null;
 
   // --- bench (not part of the XI score)
   let benchS = null;
@@ -315,7 +407,7 @@ function gradeTeam(t, cond) {
     const sc = clamp(avg(covers.map(([, v]) => (v == null ? FLOOR : v))) - (bench.length < 3 ? 6 : 0));
     const top = bench.slice().sort((a, b) => bestRating(b) - bestRating(a)).slice(0, 3).map((p) => p.name);
     benchS = { score: r1(sc), verdict: verdictOf(sc), players: top, size: bench.length,
-      summary: `${bench.length} players on the bench${top.length ? `, led by ${names(top)}` : ''}. ${verdictOf(sc)} depth if injuries or a form slump hit.`,
+      summary: `${bench.length} ${bench.length === 1 ? "player" : "players"} on the bench${top.length ? `, led by ${names(top)}` : ''}. ${verdictOf(sc)} depth if injuries or a form slump hit.`,
       pros: bPros.length ? bPros : ['No standout depth.'], cons: bCons.length ? bCons : ['No obvious gap.'] };
   }
 
@@ -324,7 +416,14 @@ function gradeTeam(t, cond) {
   const cand = xi.map((p, i) => { const b = bp(p), bv = b ? clamp(b.q + (b.kind === 'spin' ? m.spin : m.pace)) : 0; return { p, v: Math.max(slots[i].v, bv), as: slots[i].v >= bv ? `batting at No. ${i + 1}` : `${b.kind} bowling` }; }).sort((a, b) => b.v - a.v)[0];
   const star = cand ? { id: cand.p.id, as: cand.as, trump: S(cand.p).trump || '', spot: S(cand.p).spot || '' } : null;
   const summary = `${{ S: 'An elite', A: 'A strong', B: 'An average', C: 'A weak' }[tier]} side on paper${c.name ? ` for ${c.name}` : ''}. Best: ${sorted[0].label.toLowerCase()} (${sorted[0].score}). Weakest: ${sorted[sorted.length - 1].label.toLowerCase()} (${sorted[sorted.length - 1].score}).${full ? '' : ' The playing XI was not set, so the squad was judged as it stands.'}`;
-  return { team: t.id, score, tier, cats, impact, bench: benchS, star, summary, conditions: c.name, full, pool: xi.map((p) => p.id) };
+  const byName = new Map([...xi, ...(imp ? [imp] : []), ...(impB ? [impB] : []), ...bench].map((q) => [q.name, q]));
+  const KIND = { pace: 'bowl', spin: 'bowl' };
+  const evs = (arr, kind) => (arr || []).map((n) => byName.get(n)).filter(Boolean).map((q) => evidenceFor(q, kind));
+  for (const ct of cats) ct.ev = evs(ct.players, KIND[ct.key] || 'bat');
+  if (impact && imp) impact.ev = [evidenceFor(imp, kindOf(imp) && (imp.type === 'Bowler' || imp.type === 'Spinner') ? 'bowl' : 'bat')];
+  if (impactBowl && impB) impactBowl.ev = [evidenceFor(impB, kindOf(impB) && (impB.type === 'Bowler' || impB.type === 'Spinner') ? 'bowl' : 'bat')];
+  if (benchS) benchS.ev = (benchS.players || []).map((n) => byName.get(n)).filter(Boolean).map((q) => evidenceFor(q, (q.type === 'Bowler' || q.type === 'Spinner') ? 'bowl' : 'bat'));
+  return { team: t.id, score, tier, cats, impact, impact_bowl: impactBowl, bench: benchS, star, summary, conditions: c.name, full, pool: xi.map((p) => p.id) };
 }
 
 function rankTeams(teams, conditions) {
@@ -334,4 +433,4 @@ function rankTeams(teams, conditions) {
   return grades.map((g, i) => ({ ...g, rank: i + 1, thin_data: low(g) > 0.4 }));
 }
 const profile = (id) => STATS[id] || null;
-module.exports = { rankTeams, gradeTeam, profile, condOf, CUTS, WEIGHTS, available: () => Object.keys(STATS).length > 0 };
+module.exports = { _i: { S, sh, batBase, bowlProfile, allocate, lineupOf, SLOT_GRP, evidenceFor, kindOf, bestRating }, rankTeams, gradeTeam, profile, condOf, CUTS, WEIGHTS, available: () => Object.keys(STATS).length > 0 };

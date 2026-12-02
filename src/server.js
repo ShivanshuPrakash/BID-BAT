@@ -45,7 +45,7 @@ function broadcast(room) {
   for (const [pid, ws] of socks.get(room.code) || []) send(ws, { type: 'state', build: BUILD, state: room.view(pid, t) });
 }
 
-function handle(room, pid, m) {
+function handle(room, pid, m, ws) {
   const t = now(), ints = (v) => (Array.isArray(v) ? v.map(Number) : []);
   switch (m.action) {
     case 'update_settings': return room.updateSettings(pid, m.settings || {});
@@ -62,7 +62,7 @@ function handle(room, pid, m) {
     case 'reauction': return room.startReauction(pid, t);
     case 'end_auction': return room.endAuction(pid);
     case 'set_xi': return room.setXI(pid, ints(m.xi), m.impact == null ? null : Number(m.impact),
-      m.captain == null ? null : Number(m.captain), m.keeper == null ? null : Number(m.keeper));
+      m.captain == null ? null : Number(m.captain), m.keeper == null ? null : Number(m.keeper), m.impact_bowl == null ? null : Number(m.impact_bowl));
     case 'propose_trade': return room.proposeTrade(pid, String(m.to), ints(m.give), ints(m.get), Number(m.cash) || 0);
     case 'remove_team': {
       room.removeTeam(pid, String(m.team), t);
@@ -73,6 +73,7 @@ function handle(room, pid, m) {
     case 'counter_trade': return room.counterTrade(pid, Number(m.trade_id), ints(m.give), ints(m.get), Number(m.cash) || 0);
     case 'respond_trade': return room.respondTrade(pid, Number(m.trade_id), !!m.accept);
     case 'cancel_trade': return room.cancelTrade(pid, Number(m.trade_id));
+    case 'h2h': return send(ws, { type: 'h2h', result: room.headToHead(String(m.a), String(m.b), m.n) });
     case 'ping': return;
     default: throw new GameError('Unknown action');
   }
@@ -100,7 +101,7 @@ wss.on('connection', (ws) => {
         send(ws, { type: 'joined', code: room.code, pid, token: room.teams.get(pid).token });
         return broadcast(room);
       }
-      handle(room, pid, m);
+      handle(room, pid, m, ws);
     } catch (e) {
       if (!(e instanceof GameError)) { console.error(e); e = new GameError('Bad request'); }
       send(ws, { type: 'error', message: e.message });

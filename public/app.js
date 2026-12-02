@@ -80,6 +80,10 @@ let tdraft = { give: new Set(), get: new Set() }, counterOf = null;
 let wasLeft = false, wasRemoved = false, endArm = false, endT = null, rmArm = null, rmT = null;
 const rmBtn = (t) => (S && me === S.host_id && t.id !== me && !t.removed ? `<button class="btn sm ${rmArm === t.id ? 'armed' : 'danger'} rm" data-act="rmteam" data-tid="${t.id}" title="Remove this team from the auction (for example if they went offline)">${rmArm === t.id ? 'Click again to remove' : 'Remove'}</button>` : '');
 let soundOn = store.get('iplsound') !== false;
+let volume = Math.min(100, Math.max(0, Number(store.get('iplvol')))); if (!Number.isFinite(volume) || store.get('iplvol') == null) volume = 70;
+const mastered = new WeakMap();
+// every sound goes through one master gain so the volume slider controls them all
+function master(ac) { let g = mastered.get(ac); if (!g) { g = ac.createGain(); g.connect(ac.destination); mastered.set(ac, g); } g.gain.value = (volume / 100) * (volume / 100) * 1.4; return g; }
 let lastFx = '', lastCur = null, lastBid = null, audio = null;
 const cache = {};
 
@@ -101,6 +105,7 @@ function connect(first) {
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.type === 'error') { toast(m.message); if (first.action === 'rejoin' && !me) { store.set('ipl', null); lastFirst = null; setHTML('entry', entryHTML()); } }
+    if (m.type === 'h2h') h2got(m.result);
     if (m.type === 'removed') { wasRemoved = true; store.set('ipl', null); toast('The host removed your team from this auction.'); setTimeout(() => location.reload(), 2500); }
     if (m.type === 'joined') { me = m.pid; store.set('ipl', { code: m.code, token: m.token }); }
     if (m.type === 'state' && m.build && BUILD !== '__BUILD__' && m.build !== BUILD) return location.reload();   // this tab has an old copy of the page
@@ -154,7 +159,7 @@ function render() {
   const mine = T(me);
   if (mine) setAcc(mine.color);
   const host = S.host_id === me;
-  setHTML('topr', `${S.phase === 'auction' ? `<span class="livepill ${S.paused ? 'p' : ''}"><i></i>${S.paused ? 'Paused' : 'Live'}</span>` : ''}<button class="btn sm" data-act="home" title="Back to the home screen">⌂ Home</button><button class="iconbtn" data-act="sound" title="Sound effects" aria-label="Toggle sound">${soundOn ? '🔊' : '🔇'}</button>
+  setHTML('topr', `${S.phase === 'auction' ? `<span class="livepill ${S.paused ? 'p' : ''}"><i></i>${S.paused ? 'Paused' : 'Live'}</span>` : ''}<button class="btn sm" data-act="home" title="Back to the home screen">⌂ Home</button><button class="iconbtn" data-act="sound" title="Sound effects" aria-label="Toggle sound">${soundOn ? '🔊' : '🔇'}</button><input type="range" id="vol" class="volr" min="0" max="100" step="1" title="Volume" aria-label="Volume">
     <span class="pill">Room <b>${S.code}</b></span>${mine ? `<span class="pill">${badge(mine, 'sm')}${esc(mine.team_name)}</span>` : ''}
     ${mine && ['auction', 'finished'].includes(S.phase) ? `<button class="btn sm tradebtn" data-act="tgo">🔁 Trades${myInbox() ? `<i class="nb">${myInbox()}</i>` : ''}</button>` : ''}
     ${host && S.phase === 'auction' ? `<button class="btn sm ${endArm ? 'armed' : 'danger'}" data-act="endauc">${endArm ? 'Click again to end' : 'End auction'}</button>` : ''}`);
@@ -297,6 +302,21 @@ function auctionHTML(host) {
 }
 
 // the final squad as a pitch: batting order in rows, then impact player and bench
+// plain-text team sheet: easy to read and to paste into another AI or chat
+function teamText(t) {
+  const by = (id) => t.squad.find((p) => p.id === id), xi = t.xi.map(by).filter(Boolean);
+  const kind = (p) => p.type === 'Batsman' ? 'Batter' : p.type;
+  const line = (p, n) => `${n ? n + '. ' : '- '}${p.name} (${[kind(p), p.wicketkeeper ? 'WK' : '', p.overseas ? 'Overseas' : '', p.id === t.captain ? 'Captain' : '', p.id === t.keeper ? 'Keeper' : ''].filter(Boolean).join(', ')})`;
+  const ib = t.impact ? by(t.impact) : null, iw = t.impact_bowl ? by(t.impact_bowl) : null;
+  const bench = t.squad.filter((p) => !t.xi.includes(p.id) && (!ib || p.id !== ib.id) && (!iw || p.id !== iw.id));
+  const out = [`${t.team_name} (${t.name})`];
+  if (xi.length === 11) {
+    out.push('Playing XI in batting order:', ...xi.map((p, i) => line(p, i + 1)), `Overseas in XI: ${xi.filter((p) => p.overseas).length}`);
+    out.push(`Impact player if we bat first: ${ib ? line(ib).slice(2) : 'none'}`, `Impact player if we bowl first: ${iw ? line(iw).slice(2) : 'none'}`);
+    out.push(`Bench: ${bench.map((p) => p.name).join(', ') || 'none'}`);
+  } else out.push('Squad (playing XI not set):', ...t.squad.map((p) => line(p)));
+  return out.join('\n');
+}
 function fieldHTML(t) {
   const by = (id) => t.squad.find((p) => p.id === id), c1 = t.color, c2 = '#ffffff', rows = [[0, 2], [2, 5], [5, 8], [8, 11]], names = ['Openers', 'Top and middle order', 'Lower middle order', 'Tail'];
   const one = (p, n) => `<div class="fp ${p.id === t.captain ? 'cap' : ''}"><i class="fn">${n}</i>${jersey(p, c1, c2, true)}<b>${esc(p.name.split(/\s+/).slice(-1)[0])}</b><small>${p.id === t.captain ? '<em>C</em>' : ''}${p.id === t.keeper ? '<em class="k">WK</em>' : ''}${p.overseas ? '<em class="o">OS</em>' : ''}</small></div>`;
@@ -304,28 +324,32 @@ function fieldHTML(t) {
   return `<div class="field">${rows.map(([a, b], r) => `<div class="frow" title="${names[r]}">${xi.slice(a, b).map((p, k) => one(p, a + k + 1)).join('')}</div>`).join('')}</div>
     <div class="fside">${imp ? `<div class="fim"><span>⚡ Impact</span>${jersey(imp, c1, c2, true)}<b>${esc(imp.name)}</b></div>` : ''}${bench.length ? `<div class="fbn"><span>Bench</span>${bench.map((p) => `<b>${esc(p.name)}</b>`).join('')}</div>` : ''}</div>`;
 }
+const rkOpen = new Set();
 function rankHTML() {
   if (!S.ranking || !S.ranking.length) return '';
   const TL = { S: 'Elite', A: 'Strong', B: 'Average', C: 'Needs work' };
   const sec = (x, extra, tid, key) => `<div class="sec"><div class="sech"><b>${esc(x.label)}</b><span class="vd v${esc((x.verdict || '').replace(/\W/g, ''))}">${esc(x.verdict)} · ${x.score}</span></div>${extra ? `<small class="sub">${extra}</small>` : ''}
       <p>${esc(x.summary)}</p>
-      <button class="btn rmore" data-act="rkmore" data-t="${esc(tid)}" data-k="${esc(key)}">Read more <span class="cnt">${x.pros.length} ${x.pros.length === 1 ? "pro" : "pros"}, ${x.cons.length} ${x.cons.length === 1 ? "con" : "cons"}</span></button></div>`;
-  const cards = S.ranking.map((g) => {
+      <button class="btn rmore" data-act="rkmore" data-t="${esc(tid)}" data-k="${esc(key)}">Read more <span class="cnt">${x.pros.length} ${x.pros.length === 1 ? 'pro' : 'pros'}, ${x.cons.length} ${x.cons.length === 1 ? 'con' : 'cons'}</span></button></div>`;
+  const rows = S.ranking.map((g) => {
     const t = T(g.team); if (!t) return '';
-    const star = g.star && t.squad.find((p) => p.id === g.star.id);
-    const imp = g.impact && { label: 'Impact player' + (g.impact.name ? ': ' + g.impact.name : ''), verdict: g.impact.verdict, score: g.impact.score, summary: g.impact.summary, pros: g.impact.pros.length ? g.impact.pros : ['None chosen.'], cons: g.impact.cons };
+    const open = rkOpen.has(g.team);
+    const imp = (x, label) => x && { label: label + (x.name ? ': ' + x.name : ''), verdict: x.verdict, score: x.score, summary: x.summary, pros: x.pros.length ? x.pros : ['None chosen.'], cons: x.cons };
+    const impBat = imp(g.impact, 'Impact if you bat first'), impBowl = imp(g.impact_bowl, 'Impact if you bowl first');
     const bn = g.bench && { label: 'Bench strength', verdict: g.bench.verdict, score: g.bench.score, summary: g.bench.summary, pros: g.bench.pros, cons: g.bench.cons };
-    return `<div class="rk tier${g.tier}" style="--c:${accentOf(t.color)}"><div class="rkh"><span class="rkn">#${g.rank}</span>${badge(t)}<div class="nm"><b>${esc(t.team_name)}</b><div class="sub">${esc(t.name)}</div></div><div class="tier-b"><b>${g.tier}</b><small>${TL[g.tier]}</small></div></div>
-      <div class="rks">Playing XI score <b>${g.score}</b> / 100${g.thin_data ? ' <span class="tag" title="Several of these players have limited public stats">limited data</span>' : ''}</div>
-      <p class="rsum">${esc(g.summary)}</p>
+    const star = g.star && t.squad.find((p) => p.id === g.star.id);
+    const detail = !open ? '' : `<div class="rkd"><p class="rsum">${esc(g.summary)}</p>
       <div class="bars">${g.cats.map((c) => `<div class="bar"><span>${esc(c.label)}</span><i><u style="width:${Math.max(4, Math.min(100, c.score))}%"></u></i><b>${c.score}</b></div>`).join('')}</div>
       ${star && g.star.trump ? `<p class="sub"><b>${esc(star.name)}</b> is the match-winner of this XI (${esc(g.star.as)}). ${esc(g.star.trump)} Risk: ${esc(g.star.spot || 'none noted')}</p>` : ''}
       <div class="secs">${g.cats.map((c) => sec(c, '', g.team, c.key)).join('')}</div>
-      ${imp || bn ? `<h3 class="rsub">Outside the XI score</h3><div class="secs">${imp ? sec(imp, 'Not counted in the XI score', g.team, 'impact') : ''}${bn ? sec(bn, 'Not counted in the XI score', g.team, 'bench') : ''}</div>` : ''}</div>`;
+      ${impBat || impBowl || bn ? `<h3 class="rsub">Outside the XI score</h3><div class="secs">${impBat ? sec(impBat, 'Not counted in the XI score', g.team, 'impact') : ''}${impBowl ? sec(impBowl, 'Not counted in the XI score', g.team, 'impact_bowl') : ''}${bn ? sec(bn, 'Not counted in the XI score', g.team, 'bench') : ''}</div>` : ''}</div>`;
+    return `<div class="rk tier${g.tier} ${open ? 'open' : ''}" style="--c:${accentOf(t.color)}"><div class="rkh"><span class="rkn">#${g.rank}</span>${badge(t)}<div class="nm"><b>${esc(t.team_name)}</b><div class="sub">${esc(t.name)} · XI score ${g.score}${g.thin_data ? ' · limited data' : ''}</div></div><div class="tier-b"><b>${g.tier}</b><small>${TL[g.tier]}</small></div>
+      <button class="btn sm rkx2" data-act="rkexp" data-t="${esc(g.team)}" aria-expanded="${open}">${open ? 'Collapse' : 'Expand'}</button></div>${detail}</div>`;
   }).join('');
   const cond = S.settings.conditions && S.settings.conditions !== NORMAL ? ` Conditions used: ${esc(S.settings.conditions)}.` : '';
   return `<div class="panel rankp"><h2>Team rankings <span class="pill" style="margin-left:auto">${esc(S.ranking[0] ? (T(S.ranking[0].team) || {}).team_name || '' : '')} wins</span></h2>
-    <p class="counter">The playing XI is graded as you set it: each batter is rated for the slot he bats in, and the bowling is rated over by over for the powerplay, middle overs and death.${cond} The impact player and the bench are rated separately. Money spent and purse left do not count.</p><div class="rkg">${cards}</div></div>`;
+    <p class="counter">Teams are ranked by their playing XI. Tap Expand on a team to see why.${cond} Money spent and purse left do not count.</p>
+    <button class="btn pri h2open" data-act="h2h">Head to head: compare two teams or play matches</button><div class="rkg">${rows}</div></div>`;
 }
 function teamsHTML() {
   if (S.phase === 'lobby' || S.phase === 'selection') return '';
@@ -338,10 +362,10 @@ function teamsHTML() {
     <div class="pr"><span data-key="tp:${t.id}" data-roll="${t.purse}">${money(t.purse)}</span><small>${t.squad.length}/${S.settings.squad_size} players, ${t.overseas}/${S.settings.max_overseas} overseas</small></div></header>
     <div class="svrow">${t.removed ? '<span class="svb">Removed by host</span>' : sav} ${rmBtn(t)}</div>
     ${t.no_keeper_flag ? '<div class="flag">⚑ No wicketkeeper in this squad</div>' : ''}
-    ${t.xi.length === 11 && fin ? fieldHTML(t) : t.xi.length === 11 ? `<h4 class="xh">Playing XI</h4><ul class="sq">${t.xi.map((i) => one(t, i)).join('')}</ul>${t.impact ? `<h4 class="xh">Impact player</h4><ul class="sq">${one(t, t.impact)}</ul>` : ''}` : ''}
-    ${t.xi.length === 11 && fin ? '' : `<h4 class="xh">${t.xi.length === 11 ? 'Bench' : 'Squad'}</h4><ul class="sq">${out.filter((p) => p.id !== t.impact).map((p) => `<li><span>${roleIcon(p)} ${esc(p.name)}${tags(p)}</span><span>${money(p.price)}</span></li>`).join('') || '<li><span class="mut">No players</span></li>'}</ul>`}</div>`;
+    ${t.xi.length === 11 && fin ? `<img class="tcimg" alt="${esc(t.team_name)} team card" src="${cardURL(t)}"><div class="tcbtns"><button class="btn sm" data-act="copyimg" data-t="${esc(t.id)}">Copy image</button><button class="btn sm ghost" data-act="copyteam" data-t="${esc(t.id)}">Copy as text</button></div>` : t.xi.length === 11 ? `<h4 class="xh">Playing XI</h4><ul class="sq">${t.xi.map((i) => one(t, i)).join('')}</ul>${t.impact ? `<h4 class="xh">Impact if you bat first</h4><ul class="sq">${one(t, t.impact)}</ul>` : ''}${t.impact_bowl ? `<h4 class="xh">Impact if you bowl first</h4><ul class="sq">${one(t, t.impact_bowl)}</ul>` : ''}` : ''}
+    ${t.xi.length === 11 && fin ? '' : `<h4 class="xh">${t.xi.length === 11 ? 'Bench' : 'Squad'}</h4><ul class="sq">${out.filter((p) => p.id !== t.impact && p.id !== t.impact_bowl).map((p) => `<li><span>${roleIcon(p)} ${esc(p.name)}${tags(p)}</span><span>${money(p.price)}</span></li>`).join('') || '<li><span class="mut">No players</span></li>'}</ul>`}</div>`;
   }).join('');
-  const head = fin ? `<div class="finalbar"><b>🏆 All teams are locked in</b><span>Final squads and playing XIs. A new trade unlocks the teams involved until they save again.</span></div>`
+  const head = fin ? `<div class="finalbar"><b>🏆 All teams are locked in</b><span>Final squads and playing XIs. A new trade unlocks the teams involved until they save again.</span><button class="btn sm" data-act="copyallimg">Copy all as image</button><button class="btn sm ghost" data-act="copyall">Copy all as text</button></div>`
     : S.phase === 'finished' ? `<p class="counter">${done} of ${S.teams.length} teams saved. The final screen appears when everyone has saved.</p>` : '';
   return rankHTML() + `<div class="panel ${fin ? 'final' : ''}"><h2>${fin ? 'Final squads and playing XI' : 'Squads and playing XI'}</h2>${head}<div class="tgrid">${cards}</div></div>`;
 }
@@ -353,8 +377,8 @@ const sortRole = (a, b) => ROLE_ORDER(a) - ROLE_ORDER(b) || a.name.localeCompare
 
 function lineupState(t) {
   const L = lineup, by = (id) => t.squad.find((p) => p.id === id);
-  const xi = L.xi.map(by).filter(Boolean), imp = L.imp ? by(L.imp) : null;
-  const bench = t.squad.filter((p) => !L.xi.includes(p.id) && p.id !== L.imp).sort(sortRole);
+  const xi = L.xi.map(by).filter(Boolean), imp = L.imp ? by(L.imp) : null, imp2 = L.imp2 ? by(L.imp2) : null;
+  const bench = t.squad.filter((p) => !L.xi.includes(p.id) && p.id !== L.imp && p.id !== L.imp2).sort(sortRole);
   const os = xi.filter((p) => p.overseas).length, keepersInXI = xi.filter((p) => p.wicketkeeper);
   const squadHasKeeper = t.squad.some((p) => p.wicketkeeper);
   const wk = L.wk && xi.some((p) => p.id === L.wk) ? L.wk : (keepersInXI.length === 1 ? keepersInXI[0].id : null);
@@ -365,24 +389,24 @@ function lineupState(t) {
     { ok: !!cap, label: 'Captain', hint: 'Tap the C button on a player to make him captain' },
     { ok: !squadHasKeeper || !!wk, label: 'Wicketkeeper', hint: !wk && keepersInXI.length > 1 ? 'Tap the glove on one of your keepers' : 'Add a wicketkeeper to your XI' },
   ];
-  const impBad = imp && imp.overseas && os >= 4;
+  const impBad = ((imp && imp.overseas) || (imp2 && imp2.overseas)) && os >= 4;
   const valid = checks.every((c) => c.ok) && !impBad;
   const next = checks.find((c) => !c.ok);
-  const saved = JSON.stringify([t.xi, t.impact || null, t.captain || null, t.keeper || null]);
-  const cur = JSON.stringify([xi.map((p) => p.id), imp ? imp.id : null, cap, wk]);
-  return { xi, imp, bench, os, wk, cap, checks, valid, impBad, next, dirty: saved !== cur, hasSaved: t.xi.length === 11 };
+  const saved = JSON.stringify([t.xi, t.impact || null, t.impact_bowl || null, t.captain || null, t.keeper || null]);
+  const cur = JSON.stringify([xi.map((p) => p.id), imp ? imp.id : null, imp2 ? imp2.id : null, cap, wk]);
+  return { xi, imp, imp2, bench, os, wk, cap, checks, valid, impBad, next, dirty: saved !== cur, hasSaved: t.xi.length === 11 };
 }
 
 const POS = ['Opener', 'Opener', 'One down', 'Middle order', 'Middle order', 'Middle order', 'Lower order', 'Lower order', 'Tail', 'Tail', 'Tail'];
-function xcard(p, ctx, st, i) {
+function xcard(p, ctx, st, i, which) {
   const pop = p.id === lastMoved ? 'pop' : '', sub = `${esc(roleLabel(p))} · ${money(p.price)}`;
   const tag = p.overseas ? '<span class="tag os">OS</span>' : '';
   let act = '';
   if (ctx === 'xi') act = `<button class="xbtn mv" data-act="xup" data-id="${p.id}" title="Move up the batting order" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>▲</button><button class="xbtn mv" data-act="xdn" data-id="${p.id}" title="Move down the batting order" aria-label="Move down" ${i === st.xi.length - 1 ? 'disabled' : ''}>▼</button>${p.wicketkeeper ? `<button class="xbtn k ${st.wk === p.id ? 'on' : ''}" data-act="xwk" data-id="${p.id}" title="Make wicketkeeper" aria-label="Make wicketkeeper">🧤</button>` : ''}
       <button class="xbtn c ${st.cap === p.id ? 'on' : ''}" data-act="xcap" data-id="${p.id}" title="Make captain" aria-label="Make captain">C</button>
       <button class="xbtn" data-act="xrm" data-id="${p.id}" title="Move to bench" aria-label="Move to bench">✕</button>`;
-  else if (ctx === 'bench') act = `<button class="xbtn imp" data-act="ximp" data-id="${p.id}" title="Make impact player" aria-label="Make impact player">⚡</button>`;
-  else act = `<button class="xbtn" data-act="ximprm" data-id="${p.id}" title="Move to bench" aria-label="Move to bench">✕</button>`;
+  else if (ctx === 'bench') act = `<button class="xbtn imp wide" data-act="ximp" data-id="${p.id}" title="Impact player if you bat first" aria-label="Impact player if you bat first">⚡ Bat</button><button class="xbtn imp wide" data-act="ximp2" data-id="${p.id}" title="Impact player if you bowl first" aria-label="Impact player if you bowl first">⚡ Bowl</button>`;
+  else act = `<button class="xbtn" data-act="ximprm" data-w="${which || 1}" data-id="${p.id}" title="Remove from the impact slot" aria-label="Remove from the impact slot">✕</button>`;
   return `<div class="xc ${ctx} ${pop}" draggable="true" data-pid="${p.id}" ${ctx === 'bench' ? `data-act="xadd" data-id="${p.id}"` : ''}>
     ${ctx === 'xi' ? `<span class="xn">${i + 1}</span>` : `<span class="xico">${roleIcon(p)}</span>`}
     <div class="xm"><b>${esc(p.name)}${tag}</b><small>${ctx === 'xi' ? `<b class="xpos">${POS[i]}</b> ` + roleIcon(p) + ' ' : ''}${sub}</small></div>
@@ -392,28 +416,28 @@ function xcard(p, ctx, st, i) {
 function xiHTML() {
   const t = T(me);
   if (!t || !['auction', 'finished'].includes(S.phase) || !t.squad.length) return '';
-  const srvSig = JSON.stringify([t.xi, t.impact, t.captain, t.keeper]), inSquad = (i) => t.squad.some((p) => p.id === i);
-  const fromServer = () => ({ xi: t.xi.filter(inSquad), imp: t.impact && inSquad(t.impact) ? t.impact : null, cap: t.captain || null, wk: t.keeper || null });
-  const draftSig = () => JSON.stringify([lineup.xi, lineup.imp, lineup.cap, lineup.wk]);
+  const srvSig = JSON.stringify([t.xi, t.impact, t.impact_bowl || null, t.captain, t.keeper]), inSquad = (i) => t.squad.some((p) => p.id === i);
+  const fromServer = () => ({ xi: t.xi.filter(inSquad), imp: t.impact && inSquad(t.impact) ? t.impact : null, imp2: t.impact_bowl && inSquad(t.impact_bowl) ? t.impact_bowl : null, cap: t.captain || null, wk: t.keeper || null });
+  const draftSig = () => JSON.stringify([lineup.xi, lineup.imp, lineup.imp2 || null, lineup.cap, lineup.wk]);
   if (!lineup) {
     let kept = null; try { kept = JSON.parse(localStorage.getItem('iplxi:' + S.code + ':' + me) || 'null'); } catch {}
-    lineup = kept && kept.xi ? { xi: kept.xi.filter(inSquad), imp: kept.imp && inSquad(kept.imp) ? kept.imp : null, cap: kept.cap, wk: kept.wk } : fromServer();
-    xiSig = srvSig; xiBase = JSON.stringify([fromServer().xi, fromServer().imp, fromServer().cap, fromServer().wk]);
+    lineup = kept && kept.xi ? { xi: kept.xi.filter(inSquad), imp: kept.imp && inSquad(kept.imp) ? kept.imp : null, imp2: kept.imp2 && inSquad(kept.imp2) ? kept.imp2 : null, cap: kept.cap, wk: kept.wk } : fromServer();
+    xiSig = srvSig; xiBase = JSON.stringify([fromServer().xi, fromServer().imp, fromServer().imp2, fromServer().cap, fromServer().wk]);
   } else if (srvSig !== xiSig) {                    // the server copy changed (you saved, or a trade removed someone)
     const justSaved = xiSaving && t.xi.length === 11, wasClean = draftSig() === xiBase;
     if (justSaved) toast('Playing XI saved.');
     xiSaving = false; xiSig = srvSig;
     if (wasClean || justSaved) lineup = fromServer();
-    xiBase = JSON.stringify([fromServer().xi, fromServer().imp, fromServer().cap, fromServer().wk]);
+    xiBase = JSON.stringify([fromServer().xi, fromServer().imp, fromServer().imp2, fromServer().cap, fromServer().wk]);
   }
   // buying or losing players never resets your lineup: keep everyone who is still in the squad, new players just join the bench
-  lineup.xi = lineup.xi.filter(inSquad); if (lineup.imp && !inSquad(lineup.imp)) lineup.imp = null;
+  lineup.xi = lineup.xi.filter(inSquad); if (lineup.imp && !inSquad(lineup.imp)) lineup.imp = null; if (lineup.imp2 && !inSquad(lineup.imp2)) lineup.imp2 = null;
   if (lineup.cap && !lineup.xi.includes(lineup.cap)) lineup.cap = null; if (lineup.wk && !lineup.xi.includes(lineup.wk)) lineup.wk = null;
   try { localStorage.setItem('iplxi:' + S.code + ':' + me, JSON.stringify(lineup)); } catch {}
   const st = lineupState(t);
   const slots = Array.from({ length: Math.max(0, 11 - st.xi.length) }, (_, k) => `<div class="slot"><span class="xn ghost">${st.xi.length + k + 1}</span>Tap a bench player or drag one here</div>`).join('');
   const chk = st.checks.map((c) => `<span class="chk ${c.ok ? 'ok' : ''}"><i>${c.ok ? '✓' : ''}</i>${c.label}</span>`).join('') +
-    `<span class="chk ${st.imp ? 'ok' : 'opt'}"><i>${st.imp ? '✓' : ''}</i>${st.imp ? 'Impact set' : 'Impact (optional)'}</span>`;
+    `<span class="chk ${st.imp && st.imp2 ? 'ok' : 'opt'}"><i>${st.imp && st.imp2 ? '✓' : ''}</i>Impact: ${st.imp ? 'bat ✓' : 'bat –'} ${st.imp2 ? 'bowl ✓' : 'bowl –'} (optional)</span>`;
   const note = st.impBad ? 'An overseas impact player is allowed only when your XI has 3 or fewer overseas players.' : st.next ? st.next.hint : st.dirty ? 'Looks good. Save to lock it in.' : 'Your team is saved. If you trade, you will need to save again.';
   const bench = st.bench.map((p) => xcard(p, 'bench', st)).join('') || '<p class="sub" style="padding:6px">Everyone is in the XI or the impact slot.</p>';
   return `<div class="panel xb"><h2>My playing XI <span class="pill ${!st.dirty && t.saved ? 'saved' : 'dirty'}" style="margin-left:auto">${st.dirty ? 'Unsaved changes' : t.saved ? 'Team saved ✓' : 'Not saved yet'}</span></h2>
@@ -423,29 +447,33 @@ function xiHTML() {
       <div class="xzone field" data-zone="xi"><div class="zh"><b>Playing XI</b><span class="sub">Tap C for captain, 🧤 for wicketkeeper</span></div>
         <div class="xgrid">${st.xi.map((p, i) => xcard(p, 'xi', st, i)).join('')}${slots}</div></div>
       <div class="xside">
-        <div class="xzone imp" data-zone="imp"><div class="zh"><b>⚡ Impact player</b><span class="sub">Comes on during the match</span></div>
-          ${st.imp ? xcard(st.imp, 'imp', st) : '<div class="slot">Tap ⚡ on a bench player or drag one here</div>'}</div>
+        <div class="xzone imp" data-zone="imp"><div class="zh"><b>⚡ Impact player if you bat first</b><span class="sub">Comes on when you field, usually a bowler</span></div>
+          ${st.imp ? xcard(st.imp, 'imp', st) : '<div class="slot">Tap ⚡ Bat on a bench player or drag one here</div>'}</div>
+        <div class="xzone imp" data-zone="imp2"><div class="zh"><b>⚡ Impact player if you bowl first</b><span class="sub">Comes on when you chase, usually a batter</span></div>
+          ${st.imp2 ? xcard(st.imp2, 'imp', st, undefined, 2) : '<div class="slot">Tap ⚡ Bowl on a bench player or drag one here. The same player can be in both.</div>'}</div>
         <div class="xzone bench" data-zone="bench"><div class="zh"><b>Bench</b><span class="sub">${st.bench.length} player${st.bench.length === 1 ? '' : 's'}. Tap to add to the XI</span></div><div class="xgrid one">${bench}</div></div>
       </div>
     </div>
     <div class="row" style="margin-top:18px;align-items:center"><button class="btn pri fit" data-act="xsave" ${st.valid && st.xi.length === 11 ? '' : 'disabled'}>Save team</button>
-      <button class="btn fit" data-act="xauto">Suggest a balanced XI</button><button class="btn fit" data-act="xclear" ${lineup.xi.length || lineup.imp ? '' : 'disabled'}>Clear</button>
+      <button class="btn fit" data-act="xauto">Suggest a balanced XI</button><button class="btn fit" data-act="xclear" ${lineup.xi.length || lineup.imp || lineup.imp2 ? '' : 'disabled'}>Clear</button>
       <span class="sub" style="flex:1 1 220px">${esc(note)}</span></div></div>`;
 }
 
 function lineupMove(pid, to) {
   const t = T(me), p = t.squad.find((x) => x.id === pid); if (!p) return;
   const L = lineup, inXI = L.xi.includes(pid), st = lineupState(t);
-  const free = () => { L.xi = L.xi.filter((i) => i !== pid); if (L.cap === pid) L.cap = null; if (L.wk === pid) L.wk = null; if (L.imp === pid) L.imp = null; };
+  const free = () => { L.xi = L.xi.filter((i) => i !== pid); if (L.cap === pid) L.cap = null; if (L.wk === pid) L.wk = null; if (L.imp === pid) L.imp = null; if (L.imp2 === pid) L.imp2 = null; };
   if (to === 'xi') {
     if (inXI) return;
     if (L.xi.length >= 11) return toast('Your XI is full. Move someone to the bench first.');
     if (p.overseas && st.os >= 4) return toast('Only 4 overseas players can be in the playing XI.');
     free(); L.xi.push(pid);
-  } else if (to === 'imp') {
+  } else if (to === 'imp' || to === 'imp2') {
     if (p.overseas && !inXI && st.os >= 4) return toast('An overseas impact player needs 3 or fewer overseas players in the XI.');
     if (p.overseas && inXI && st.os - 1 >= 4) return toast('An overseas impact player needs 3 or fewer overseas players in the XI.');
-    free(); L.imp = pid;
+    const keepOther = to === 'imp' ? L.imp2 : L.imp;               // the same player may fill both impact slots
+    if (inXI) { free(); } else if (keepOther !== pid) { free(); } else { if (to === 'imp') L.imp = null; else L.imp2 = null; }
+    L[to] = pid;
   } else free();
   lastMoved = pid; render(); setTimeout(() => { lastMoved = null; }, 600);
 }
@@ -458,7 +486,7 @@ function lineupSwap(dragged, target) {
   else if (A < 0 && B >= 0) {                                                                           // bench or impact player takes the slot
     const next = L.xi.slice(); next[B] = dragged;
     if (osAfter(next) > 4) return toast('Only 4 overseas players can be in the playing XI.');
-    L.xi = next; if (L.imp === dragged) L.imp = target;                                                 // an impact player swaps places with the XI player
+    L.xi = next; if (L.imp === dragged) L.imp = target; if (L.imp2 === dragged) L.imp2 = target;                                                 // an impact player swaps places with the XI player
     if (L.cap === target) L.cap = null; if (L.wk === target) L.wk = null;
   } else if (A >= 0 && B < 0) {                                                                         // XI player swaps with a bench player
     const next = L.xi.slice(); next[A] = target;
@@ -480,7 +508,8 @@ function suggestXI(t) {
   sq.forEach((p) => { if (pick.length < 11) add(p); });
   const rest = sq.filter((p) => !has(p)), osIn = pick.filter((p) => p.overseas).length;
   const imp = rest.find((p) => !p.overseas || osIn <= 3) || null, keepers = pick.filter((p) => p.wicketkeeper);
-  lineup = { xi: pick.map((p) => p.id), imp: imp ? imp.id : null, cap: (pick.slice().sort((a, b) => b.price - a.price)[0] || {}).id || null, wk: keepers.length ? keepers.sort((a, b) => b.price - a.price)[0].id : null };
+  const bowlImp = rest.find((p) => (p.type === 'Bowler' || p.type === 'Spinner') && (!p.overseas || osIn <= 3)) || imp, batImp = rest.find((p) => (p.type === 'Bowler' || p.type === 'Spinner' || p.type === 'All-rounder') && (!p.overseas || osIn <= 3)) || imp;
+  lineup = { xi: pick.map((p) => p.id), imp: batImp ? batImp.id : null, imp2: rest.find((p) => p.type === 'Batsman' && (!p.overseas || osIn <= 3)) ? rest.find((p) => p.type === 'Batsman' && (!p.overseas || osIn <= 3)).id : (bowlImp ? bowlImp.id : null), cap: (pick.slice().sort((a, b) => b.price - a.price)[0] || {}).id || null, wk: keepers.length ? keepers.sort((a, b) => b.price - a.price)[0].id : null };
 }
 
 function tradeHTML() {
@@ -584,7 +613,7 @@ function chime() {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
     const ac = audio, t = ac.currentTime;
     [523, 659, 784, 1047].forEach((f, k) => { const o = ac.createOscillator(), g = ac.createGain(), at = t + k * 0.09; o.type = 'sine'; o.frequency.value = f;
-      g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(.2, at + .02); g.gain.exponentialRampToValueAtTime(.0001, at + .5); o.connect(g).connect(ac.destination); o.start(at); o.stop(at + .55); });
+      g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(.2, at + .02); g.gain.exponentialRampToValueAtTime(.0001, at + .5); o.connect(g).connect(master(ac)); o.start(at); o.stop(at + .55); });
   } catch {}
 }
 function showWishFx(c) {
@@ -690,7 +719,7 @@ function coins() {
     const ac = audio, t = ac.currentTime;
     for (let k = 0; k < 9; k++) { const o = ac.createOscillator(), g = ac.createGain(), at = t + 0.05 + k * 0.11 + Math.random() * 0.04;
       o.type = 'square'; o.frequency.setValueAtTime(1800 + Math.random() * 900, at); g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(.07, at + .006); g.gain.exponentialRampToValueAtTime(.0001, at + .16);
-      o.connect(g).connect(ac.destination); o.start(at); o.stop(at + .18); }
+      o.connect(g).connect(master(ac)); o.start(at); o.stop(at + .18); }
   } catch {}
 }
 function showBidFx(t, amt) {
@@ -710,7 +739,7 @@ function blip(t) {
     const ac = audio, now = ac.currentTime, f = 520 + (S.teams.indexOf(t) % 6) * 70, o = ac.createOscillator(), g = ac.createGain();
     o.type = 'triangle'; o.frequency.setValueAtTime(f, now); o.frequency.exponentialRampToValueAtTime(f * 1.5, now + .09);
     g.gain.setValueAtTime(.0001, now); g.gain.exponentialRampToValueAtTime(.22, now + .015); g.gain.exponentialRampToValueAtTime(.0001, now + .2);
-    o.connect(g).connect(ac.destination); o.start(now); o.stop(now + .22);
+    o.connect(g).connect(master(ac)); o.start(now); o.stop(now + .22);
   } catch {}
 }
 
@@ -727,17 +756,19 @@ function thud(sold) {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
     const ac = audio, t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
     o.type = 'sine'; o.frequency.setValueAtTime(sold ? 180 : 120, t); o.frequency.exponentialRampToValueAtTime(46, t + 0.22);
-    g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.32); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.34);
+    g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.32); o.connect(g).connect(master(ac)); o.start(t); o.stop(t + 0.34);
     const b = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.05), ac.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-    const s = ac.createBufferSource(), g2 = ac.createGain(); g2.gain.value = 0.45; s.buffer = b; s.connect(g2).connect(ac.destination); s.start(t);
+    const s = ac.createBufferSource(), g2 = ac.createGain(); g2.gain.value = 0.45; s.buffer = b; s.connect(g2).connect(master(ac)); s.start(t);
     if (sold) [659, 880].forEach((f, k) => { const q = ac.createOscillator(), h = ac.createGain(), at = t + 0.14 + k * 0.1; q.type = 'triangle'; q.frequency.value = f;
-      h.gain.setValueAtTime(0.0001, at); h.gain.exponentialRampToValueAtTime(0.22, at + 0.02); h.gain.exponentialRampToValueAtTime(0.0001, at + 0.35); q.connect(h).connect(ac.destination); q.start(at); q.stop(at + 0.4); });
+      h.gain.setValueAtTime(0.0001, at); h.gain.exponentialRampToValueAtTime(0.22, at + 0.02); h.gain.exponentialRampToValueAtTime(0.0001, at + 0.35); q.connect(h).connect(master(ac)); q.start(at); q.stop(at + 0.4); });
   } catch {}
 }
 
 function fireHammer(r) {
   const tm = r.status === 'SOLD' ? T(r.team_id) : null;
+  const leg = tm && window.LEGENDS && LEGENDS[r.player.name];
+  if (leg && !reduce()) return fireLegend(r, tm, leg);
   const epic = tm && EPIC[r.player.name];
   if (tm && !reduce() && (epic || (tm.franchise && FR[tm.franchise]))) return fireFranchise(r, tm, epic);
   const sold = r.status === 'SOLD', t = sold ? T(r.team_id) : null, col = t ? accentOf(t.color) : '#9aa0b4', fx = $('#fx'), rm = reduce();
@@ -763,20 +794,247 @@ function fireHammer(r) {
   fireHammer.c = setTimeout(() => { fx.className = ''; fx.innerHTML = ''; }, 3000);
 }
 
+function copyText(txt) {
+  const ok = () => toast('Copied. Paste it anywhere.');
+  const fb = () => { const a = document.createElement('textarea'); a.value = txt; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); ok(); } catch { toast('Could not copy. Select the text and copy it.'); } a.remove(); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(ok, fb); else fb();
+}
+
+// ---------- evidence: overall profile (2016-26) vs last 3 seasons (2024-26) ----------
+const fx1 = (v, d = 1) => (v == null ? '–' : (+v).toFixed(d));
+const sgn = (v, d = 0) => (v == null ? '–' : (v >= 0 ? '+' : '') + (+v).toFixed(d));
+function evStats(e, w) {
+  const b = e.kind === 'bowl';
+  const rows = b ? [['Matches bowled', w.mat], ['Overs', Math.round(w.overs)], ['Wickets', w.wkts], ['Economy', fx1(w.econ, 2)], ['Dot balls', w.dot == null ? '–' : Math.round(w.dot * 100) + '%'],
+    ['Econ powerplay', fx1(w.pp_econ, 2)], ['Econ middle', fx1(w.mid_econ, 2)], ['Econ death', fx1(w.death_econ, 2)], ['Runs saved / over vs avg', sgn(w.v, 2)]]
+    : [['Innings', w.inns], ['Runs', w.runs], ['Strike rate', fx1(w.sr)], ['Average', fx1(w.avg)], ['25+ scores', w.x25 == null ? '–' : Math.round(w.x25 * 100) + '%'],
+    ['SR powerplay', fx1(w.pp_sr)], ['SR middle', fx1(w.mid_sr)], ['SR death', fx1(w.death_sr)], ['Runs vs avg / 100 balls', sgn(w.v)]];
+  return rows.filter((r) => r[1] != null && r[1] !== '–' || /vs avg/.test(r[0])).map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+}
+function evChart(e) {
+  const b = e.kind === 'bowl', sc = b ? 3 : 60, H = 64, mid = H / 2, bw = 20, gap = 4, ys = [...Array(11)].map((_, i) => 2016 + i);
+  const m = new Map(e.series.map((x) => [x.y, x.v]));
+  const bars = ys.map((y, i) => {
+    const v = m.get(y), x = i * (bw + gap), recent = y >= 2024, col = recent ? 'var(--accent,#f5c542)' : 'var(--mut)';
+    if (v == null) return `<rect x="${x}" y="${mid - 1}" width="${bw}" height="2" fill="var(--line2)"/><text x="${x + bw / 2}" y="${H + 12}" text-anchor="middle">${String(y).slice(2)}</text>`;
+    const h = Math.max(2, Math.min(mid - 2, Math.abs(v) / sc * (mid - 2))), up = v >= 0;
+    return `<rect x="${x}" y="${up ? mid - h : mid}" width="${bw}" height="${h}" rx="2" fill="${col}" opacity="${up ? 1 : .55}"><title>${y}: ${sgn(v, b ? 2 : 0)}</title></rect><text x="${x + bw / 2}" y="${H + 12}" text-anchor="middle">${String(y).slice(2)}</text>`;
+  }).join('');
+  return `<svg class="evch" viewBox="0 0 ${11 * (bw + gap)} ${H + 16}" role="img" aria-label="Season by season ${b ? 'runs saved per over' : 'runs above average per 100 balls'}"><line x1="0" x2="${11 * (bw + gap)}" y1="${mid}" y2="${mid}" stroke="var(--line2)"/>${bars}</svg>`;
+}
+function evHTML(e) {
+  if (e.limited) return `<div class="evp"><div class="evh"><b>${esc(e.name)}</b></div><p class="evv">${esc(e.text)}</p></div>`;
+  const b = e.kind === 'bowl', unit = b ? 'runs saved per over' : 'runs per 100 balls', ar = { up: '▲', down: '▼', flat: '►' }[e.trend] || '►';
+  return `<div class="evp"><div class="evh"><b>${esc(e.name)}</b><span class="evr">${e.rating}</span><span class="evt ${e.trend}">${ar} ${e.trend === 'up' ? 'rising' : e.trend === 'down' ? 'dropping' : 'steady'}</span></div>
+    <p class="evv">${esc(e.verdict)}</p>
+    <div class="evcols"><div><h5>Overall profile <small>2016–2026</small></h5><div class="evband">${esc(e.overall.band)}</div><table>${evStats(e, e.overall)}</table></div>
+    <div><h5>Last 2 years <small>2024–2026</small></h5><div class="evband">${esc(e.recent.band)}</div><table>${evStats(e, e.recent)}</table></div></div>
+    <div class="evc"><small>Season by season: ${unit} compared with the league average. Bright bars are 2024–2026.</small>${evChart(e)}</div></div>`;
+}
+
+// ---------- team card image: what you see is what you copy ----------
+const LI = {}, cardCache = new Map();
+function logoImg(src) {
+  if (!src) return null;
+  if (!LI[src]) { const im = new Image(); LI[src] = im; im.onload = () => { cardCache.clear(); render(); }; im.src = src; }
+  return LI[src].complete && LI[src].naturalWidth ? LI[src] : null;
+}
+const rrect = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+const CW = 760, FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+function cardLayout(t) {
+  const by = (id) => t.squad.find((p) => p.id === id), xi = t.xi.map(by).filter(Boolean);
+  const ib = t.impact ? by(t.impact) : null, iw = t.impact_bowl ? by(t.impact_bowl) : null;
+  const bench = t.squad.filter((p) => !t.xi.includes(p.id) && (!ib || p.id !== ib.id) && (!iw || p.id !== iw.id));
+  return { xi, ib, iw, bench };
+}
+function roleOf(p) { return p.wicketkeeper ? 'Wicketkeeper' : p.type === 'Batsman' ? 'Batter' : p.type; }
+/** Draws one team card at (x,y) on context g; returns its height. dry = measure only. */
+function drawCard(g, x, y, t, dry) {
+  const { xi, ib, iw, bench } = cardLayout(t), full = xi.length === 11;
+  const col = accentOf(t.color), f = FR[t.franchise] || {}, rk = (S.ranking || []).find((r) => r.team === t.id);
+  const rows = full ? 11 : t.squad.length, RH = 34;
+  const lines = [];
+  if (full) { const txt = bench.map((p) => p.name).join(', ') || 'none'; g.font = `500 14px ${FONT}`; let cur = ''; for (const w of txt.split(' ')) { if (g.measureText(cur + ' ' + w).width > CW - 70) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; } lines.push(cur); }
+  const H = 96 + 30 + rows * RH + (full ? 20 + 2 * 42 + 28 + lines.length * 21 : 0) + 36;
+  if (dry) return H;
+  g.save(); g.translate(x, y);
+  rrect(g, 0, 0, CW, H, 22); g.fillStyle = '#12151d'; g.fill(); g.save(); g.clip();
+  const gr = g.createLinearGradient(0, 0, CW, 0); gr.addColorStop(0, col); gr.addColorStop(1, '#12151d'); g.globalAlpha = .9; g.fillStyle = gr; g.fillRect(0, 0, CW, 96); g.globalAlpha = 1;
+  const lg = logoImg(f.logo);
+  g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.arc(56, 48, 34, 0, 7); g.fill();
+  if (lg) { g.save(); g.beginPath(); g.arc(56, 48, 30, 0, 7); g.clip(); g.drawImage(lg, 26, 18, 60, 60); g.restore(); }
+  g.fillStyle = '#fff'; g.font = `800 27px ${FONT}`; g.textBaseline = 'alphabetic'; g.fillText(t.team_name, 106, 46);
+  g.font = `500 15px ${FONT}`; g.fillStyle = 'rgba(255,255,255,.8)'; g.fillText(`Owner: ${t.name}`, 106, 70);
+  if (rk) { g.textAlign = 'right'; g.fillStyle = '#fff'; g.font = `800 30px ${FONT}`; g.fillText(`#${rk.rank} · ${rk.tier}`, CW - 26, 46); g.font = `500 14px ${FONT}`; g.fillStyle = 'rgba(255,255,255,.8)'; g.fillText(`XI score ${rk.score}`, CW - 26, 70); g.textAlign = 'left'; }
+  let cy = 96 + 24;
+  g.fillStyle = '#8b90a0'; g.font = `700 13px ${FONT}`; g.fillText(full ? 'PLAYING XI (BATTING ORDER)' : 'SQUAD (PLAYING XI NOT SET)', 26, cy); cy += 10;
+  const list = full ? xi : t.squad;
+  list.forEach((p, i) => {
+    if (i % 2 === 0) { g.fillStyle = 'rgba(255,255,255,.035)'; g.fillRect(14, cy, CW - 28, RH); }
+    const mid = cy + RH / 2 + 5;
+    g.fillStyle = '#8b90a0'; g.font = `700 14px ${FONT}`; if (full) g.fillText(String(i + 1), 28, mid);
+    g.fillStyle = '#ecebe4'; g.font = `600 17px ${FONT}`; g.fillText(p.name, full ? 58 : 28, mid);
+    let nx = (full ? 58 : 28) + g.measureText(p.name).width + 10;
+    const tag = (txt, c) => { g.font = `700 11px ${FONT}`; const w = g.measureText(txt).width + 12; rrect(g, nx, mid - 14, w, 19, 9); g.fillStyle = c; g.fill(); g.fillStyle = '#0c0e13'; g.fillText(txt, nx + 6, mid); nx += w + 5; };
+    if (p.id === t.captain) tag('C', '#f5c542'); if (p.id === t.keeper) tag('WK', '#58d39b'); if (p.overseas) tag('OS', '#8fb8ff');
+    g.textAlign = 'right'; g.fillStyle = '#8b90a0'; g.font = `500 14px ${FONT}`; g.fillText(roleOf(p), CW - 28, mid); g.textAlign = 'left';
+    cy += RH;
+  });
+  if (full) {
+    g.fillStyle = '#8b90a0'; g.font = `700 13px ${FONT}`; g.fillText(`OVERSEAS IN XI: ${xi.filter((p) => p.overseas).length} OF 4`, 26, cy + 22); cy += 38;
+    for (const [lab, p] of [['IMPACT IF WE BAT FIRST', ib], ['IMPACT IF WE BOWL FIRST', iw]]) {
+      rrect(g, 14, cy, CW - 28, 36, 10); g.fillStyle = 'rgba(255,255,255,.06)'; g.fill();
+      g.fillStyle = '#8b90a0'; g.font = `700 12px ${FONT}`; g.fillText(lab, 28, cy + 23);
+      g.fillStyle = '#ecebe4'; g.font = `600 16px ${FONT}`; g.fillText(p ? p.name : 'none', 250, cy + 23);
+      if (p) { g.textAlign = 'right'; g.fillStyle = '#8b90a0'; g.font = `500 14px ${FONT}`; g.fillText(roleOf(p), CW - 28, cy + 23); g.textAlign = 'left'; }
+      cy += 42;
+    }
+    cy += 12; g.fillStyle = '#8b90a0'; g.font = `700 13px ${FONT}`; g.fillText('BENCH', 26, cy); cy += 22;
+    g.fillStyle = '#c9ccd6'; g.font = `500 14px ${FONT}`; for (const l of lines) { g.fillText(l, 26, cy); cy += 21; }
+  }
+  g.fillStyle = 'rgba(255,255,255,.3)'; g.font = `700 11px ${FONT}`; g.textAlign = 'right'; g.fillText('BID&BAT', CW - 24, H - 14); g.textAlign = 'left';
+  g.restore(); g.restore();
+  return H;
+}
+function teamsCanvas(list) {
+  const cols = list.length > 1 ? 2 : 1, GAP = 24, PAD = 24;
+  const m = document.createElement('canvas').getContext('2d');
+  const hs = list.map((t) => drawCard(m, 0, 0, t, true)), rowsH = [];
+  for (let i = 0; i < list.length; i += cols) rowsH.push(Math.max(...hs.slice(i, i + cols)));
+  const W = PAD * 2 + cols * CW + (cols - 1) * GAP, H = PAD * 2 + rowsH.reduce((a, b) => a + b, 0) + (rowsH.length - 1) * GAP;
+  const sc = 2, cv = document.createElement('canvas'); cv.width = W * sc; cv.height = H * sc;
+  const g = cv.getContext('2d'); g.scale(sc, sc); g.fillStyle = '#0c0e13'; g.fillRect(0, 0, W, H);
+  let y = PAD;
+  rowsH.forEach((rh, r) => { for (let c = 0; c < cols; c++) { const t = list[r * cols + c]; if (t) drawCard(g, PAD + c * (CW + GAP), y, t, false); } y += rh + GAP; });
+  return cv;
+}
+const liveTeams = () => { const r = new Map((S.ranking || []).map((x) => [x.team, x.rank])); return S.teams.filter((t) => !t.removed && t.xi.length === 11).sort((a, b) => (r.get(a.id) || 99) - (r.get(b.id) || 99)); };
+function cardURL(t) {
+  const key = JSON.stringify([t.id, t.xi, t.impact, t.impact_bowl, t.captain, t.keeper, t.squad.map((p) => p.id), (S.ranking || []).find((r) => r.team === t.id)?.rank, FR[t.franchise] && FR[t.franchise].logo && LI[FR[t.franchise].logo]?.complete]);
+  if (!cardCache.has(key)) cardCache.set(key, teamsCanvas([t]).toDataURL('image/png'));
+  return cardCache.get(key);
+}
+function copyImage(list, name) {
+  const cv = teamsCanvas(list);
+  cv.toBlob(async (blob) => {
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); toast('Image copied. Paste it in your chat.'); }
+    catch { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '.png'; a.click(); toast('Could not copy an image here, so it was downloaded instead.'); }
+  }, 'image/png');
+}
+
+// ---------- head to head: compare two teams, or play simulated matches ----------
+let H2 = { a: null, b: null, res: null, mode: 'compare', busy: false, anim: 0 };
+const h2name = (id) => (T(id) || {}).team_name || '?';
+function openH2H() {
+  if (!S.ranking || S.ranking.length < 2) return toast('Head to head opens when two or more teams have saved their XI.');
+  const rk = S.ranking, top = rk[0].team, mine = rk.find((g) => g.team === me);
+  H2 = { a: mine ? mine.team : rk[1].team, b: mine && mine.team === top ? rk[1].team : top, res: null, mode: 'compare', busy: false, anim: 0 };
+  closeRk(); closeH2H();
+  const d = document.createElement('div'); d.id = 'h2pop'; d.className = 'rkpop';
+  d.innerHTML = `<div class="rkbox h2box" role="dialog" aria-modal="true"><button class="rkx" data-act="h2close" aria-label="Close">×</button>
+    <h3>Head to head <button class="h2q" data-act="h2why" aria-label="What this measures" aria-expanded="false" title="What this measures">?</button></h3>${h2why()}<p class="sub">Pick two teams. The result uses the same IPL numbers as the rankings, so it can be checked.</p>
+    <div class="h2sel"><label>Team A<select id="h2a">${rk.map((g) => `<option value="${esc(g.team)}" ${g.team === H2.a ? 'selected' : ''}>#${g.rank} ${esc(h2name(g.team))}</option>`).join('')}</select></label>
+      <span class="h2vs">vs</span><label>Team B<select id="h2b">${rk.map((g) => `<option value="${esc(g.team)}" ${g.team === H2.b ? 'selected' : ''}>#${g.rank} ${esc(h2name(g.team))}</option>`).join('')}</select></label></div>
+    <div class="h2btns"><button class="btn" data-act="h2run" data-mode="compare">Compare stats</button><button class="btn pri" data-act="h2run" data-mode="play">Play 1,000 matches</button></div>
+    <div id="h2res"></div></div>`;
+  d.addEventListener('click', (e) => { if (e.target === d) closeH2H(); });
+  document.body.appendChild(d);
+}
+function h2why() {
+  return `<div class="h2why" id="h2why"><h4>What this measures, and what it does not</h4>
+    <p><b>What counts</b></p>
+    <ul><li>Real IPL ball-by-ball records, mainly 2016 to 2026. Recent seasons count most, long careers still count.</li>
+    <li>Batters: runs scored above an average IPL batter, per 100 balls. Getting out costs runs.</li>
+    <li>Bowlers: runs saved above an average bowler, per over. Wickets earn runs.</li>
+    <li>Powerplay, middle overs and death overs are looked at separately, because a player can be great in one and poor in another.</li>
+    <li>Each batter is placed in the order where he usually bats, and each bowler gets the overs he usually bowls.</li>
+    <li>Only the playing XI. Impact players are not counted here.</li></ul>
+    <p><b>What it does not mean</b></p>
+    <ul><li>A better team does not win every match. Cricket has luck: toss, pitch, one big over, one dropped catch. A team shown at 57% still loses 43 of 100.</li>
+    <li>Players with little or no IPL data are marked, and the result is less certain when they play.</li>
+    <li>Injuries, captaincy, venue and form on the day are not in the numbers.</li>
+    <li>The 1,000 matches are a simulation of these numbers. They show how the stats add up, they do not predict a real match.</li></ul>
+    <p class="sub">Same two teams always give the same answer, whichever you pick first.</p></div>`;
+}
+function closeH2H() { const d = document.getElementById('h2pop'); if (d) d.remove(); clearInterval(H2.iv); }
+function h2run(mode) {
+  const a = document.getElementById('h2a').value, b = document.getElementById('h2b').value;
+  if (a === b) return toast('Pick two different teams.');
+  H2.a = a; H2.b = b; H2.mode = mode; H2.busy = true; H2.res = null;
+  document.getElementById('h2res').innerHTML = '<p class="counter">Working it out…</p>';
+  send({ action: 'h2h', a, b, n: 1000 });
+}
+function h2got(res) {
+  if (!document.getElementById('h2pop')) return;
+  H2.res = res; H2.busy = false; h2paint();
+}
+function h2paint() {
+  const el = document.getElementById('h2res'), r = H2.res; if (!el || !r) return;
+  const A = h2name(r.a), B = h2name(r.b), sim = r.sim;
+  const tabs = `<div class="h2tabs"><button class="${H2.mode === 'compare' ? 'on' : ''}" data-act="h2tab" data-mode="compare">Stats</button><button class="${H2.mode === 'play' ? 'on' : ''}" data-act="h2tab" data-mode="play">Matches</button></div>`;
+  const fx = (v) => (v > 0 ? '+' : '') + v.toFixed(1);
+  const verdict = r.verdict === 'close'
+    ? `<b>Too close to call.</b> The model gives ${esc(A)} ${sim.a_win}% and ${esc(B)} ${sim.b_win}%. That gap is smaller than the uncertainty in the data.`
+    : `<b>${esc(r.verdict === 'a' ? A : B)} is the stronger side.</b> It wins about ${Math.round(r.verdict === 'a' ? sim.a_win : sim.b_win)} of every 100 matches and is about ${Math.abs(r.margin).toFixed(1)} runs better per match.`;
+  const leads = (name, l) => (l.length ? `<li><b>${esc(name)}</b> is ahead in ${l.map((x) => `${esc(x.label.toLowerCase())} (+${x.diff} runs)`).join(', ')}.</li>` : '');
+  const nodata = [...r.a_info.no_data, ...r.b_info.no_data];
+  const body = H2.mode === 'play' ? h2play(r, A, B) : h2compare(r, A, B, fx);
+  const players = (info, name) => `<div class="h2pl"><h5>${esc(name)}: biggest contributors</h5>${info.top.map((p) => `<details><summary><span>${esc(p.name)}</span><b>${fx(p.total)} runs</b></summary><p class="sub">${p.bat ? `Batting adds ${fx(p.bat)} runs per match. ` : ''}${p.bowl ? `Bowling (${p.overs} ${p.overs === 1 ? 'over' : 'overs'}) saves ${fx(p.bowl)} runs per match.` : ''}</p>${p.ev.map(evHTML).join('')}</details>`).join('')}
+    ${info.weak.length ? `<h5 class="h2weak">Weakest links</h5>${info.weak.map((p) => `<div class="h2wk"><span>${esc(p.name)}</span><b>${fx(p.total)} runs</b></div>`).join('')}` : ''}</div>`;
+  el.innerHTML = `${tabs}<div class="h2v">${verdict}</div><ul class="h2l">${leads(A, r.a_leads)}${leads(B, r.b_leads)}</ul>${body}
+    <div class="h2ps">${players(r.a_info, A)}${players(r.b_info, B)}</div>
+    ${nodata.length ? `<p class="counter">Limited IPL data for ${esc(nodata.join(', '))}. These players are rated from older research, so the result is less certain.</p>` : ''}
+    <p class="h2luck">Remember: a stronger team does not win every match. Luck is always part of cricket. <button class="linkb" data-act="h2why">What does this measure?</button></p>
+    <details class="h2how"><summary>How this was worked out</summary><p>Every player is measured against an average IPL player: batters by runs added per 100 balls (wickets cost runs), split by powerplay, middle and death overs; bowlers by runs saved per over in each phase. Recent seasons count most and long records still count, the same as in the rankings. A team's expected score is the league average (${r.base} runs) plus its batting runs minus what the other side's bowling saves. ${r.conditions ? `Pitch used: ${esc(r.conditions)}. ` : ''}Matches are simulated with the normal spread of T20 scores (about 29 runs) plus the uncertainty from players with little data. The same two XIs always give the same result. The XI only is used; impact players are graded in the rankings.</p></details>
+    <button class="btn sm ghost" data-act="h2copy">Copy summary</button>`;
+  if (H2.mode === 'play') h2anim(r);
+}
+function h2compare(r, A, B, fx) {
+  const mx = Math.max(8, ...r.rows.map((x) => Math.abs(x.diff)));
+  return `<table class="h2t"><thead><tr><th></th><th>${esc(A)}</th><th></th><th>${esc(B)}</th></tr></thead><tbody>${r.rows.map((x) => {
+    const w = Math.min(100, Math.abs(x.diff) / mx * 100);
+    return `<tr class="${x.total ? 'tot' : ''}"><td>${esc(x.label)}<small>${esc(x.unit)}</small></td><td class="${x.diff > 0.4 ? 'win' : ''}">${fx(x.a)}</td>
+      <td class="bar2"><i class="${x.diff >= 0 ? 'l' : 'r'}"><u style="width:${w}%"></u></i></td><td class="${x.diff < -0.4 ? 'win' : ''}">${fx(x.b)}</td></tr>`; }).join('')}</tbody></table>
+    <p class="counter">Expected score when they play each other: ${esc(A)} ${Math.round(r.expected.a)}, ${esc(B)} ${Math.round(r.expected.b)}. Positive numbers mean runs better than an average side.</p>`;
+}
+function h2play(r, A, B) {
+  const sim = r.sim;
+  return `<div class="h2sim"><div class="h2cnt"><span id="h2n">0</span> of ${sim.n} matches played</div>
+    <div class="h2bars"><div class="h2tm"><b>${esc(A)}</b><i><u id="h2ba" data-w="${sim.a_win}"></u></i><span id="h2pa">0%</span></div><div class="h2tm"><b>${esc(B)}</b><i><u id="h2bb" data-w="${sim.b_win}"></u></i><span id="h2pb">0%</span></div></div>
+    <p class="counter">Average score over ${sim.n} matches: ${esc(A)} ${Math.round(sim.avg_a)}, ${esc(B)} ${Math.round(sim.avg_b)}.</p>
+    <h5>First five matches</h5><ul class="h2sm">${sim.samples.map((m, i) => `<li><span>Match ${i + 1}</span><b class="${m.winner === 'a' ? 'win' : ''}">${esc(A)} ${m.a}</b><b class="${m.winner === 'b' ? 'win' : ''}">${esc(B)} ${m.b}</b></li>`).join('')}</ul></div>`;
+}
+function h2anim(r) {
+  clearInterval(H2.iv); const st = performance.now(), sim = r.sim;
+  H2.iv = setInterval(() => {
+    const k = Math.min(1, (performance.now() - st) / 1800), e = 1 - Math.pow(1 - k, 3);
+    const set = (id, v) => { const x = document.getElementById(id); if (x) x.textContent = v; };
+    set('h2n', Math.round(sim.n * e)); set('h2pa', (sim.a_win * e).toFixed(1) + '%'); set('h2pb', (sim.b_win * e).toFixed(1) + '%');
+    const ba = document.getElementById('h2ba'), bb = document.getElementById('h2bb'); if (ba) ba.style.width = sim.a_win * e + '%'; if (bb) bb.style.width = sim.b_win * e + '%';
+    if (k >= 1) clearInterval(H2.iv);
+  }, 40);
+}
+function h2text() {
+  const r = H2.res; if (!r) return ''; const A = h2name(r.a), B = h2name(r.b), sim = r.sim;
+  const v = r.verdict === 'close' ? 'Too close to call' : `${r.verdict === 'a' ? A : B} is the stronger side`;
+  return `BID&BAT head to head\n${A} vs ${B}\n${v}\nWin chance over ${sim.n} simulated matches: ${A} ${sim.a_win}%, ${B} ${sim.b_win}%\nExpected scores: ${A} ${Math.round(r.expected.a)}, ${B} ${Math.round(r.expected.b)}\n\n` + r.rows.map((x) => `${x.label}: ${A} ${x.a}, ${B} ${x.b}`).join('\n') + '\n(runs per match compared with an average side)';
+}
 // ---------- read more popup for ranking sections ----------
 function openRk(tid, key) {
   const g = (S.ranking || []).find((x) => x.team === tid), t = T(tid); if (!g || !t) return;
-  const x = key === 'impact' ? g.impact && { label: 'Impact player' + (g.impact.name ? ': ' + g.impact.name : ''), ...g.impact }
+  const x = key === 'impact' ? g.impact && { ...g.impact, label: 'Impact if you bat first' + (g.impact.name ? ': ' + g.impact.name : '') }
+    : key === 'impact_bowl' ? g.impact_bowl && { ...g.impact_bowl, label: 'Impact if you bowl first' + (g.impact_bowl.name ? ': ' + g.impact_bowl.name : '') }
     : key === 'bench' ? g.bench && { label: 'Bench strength', ...g.bench } : g.cats.find((c) => c.key === key);
   if (!x) return;
   closeRk();
   const d = document.createElement('div'); d.id = 'rkpop'; d.className = 'rkpop';
   d.innerHTML = `<div class="rkbox" role="dialog" aria-modal="true"><button class="rkx" data-act="rkclose" aria-label="Close">×</button>
-    <div class="sub">${esc(t.team_name)}${key === 'impact' || key === 'bench' ? ' · not counted in the XI score' : ''}</div>
+    <div class="sub">${esc(t.team_name)}${['impact', 'impact_bowl', 'bench'].includes(key) ? ' · not counted in the XI score' : ''}</div>
     <h3>${esc(x.label)} <span class="vd v${esc((x.verdict || '').replace(/\W/g, ''))}">${esc(x.verdict)} · ${x.score}</span></h3>
     <p>${esc(x.summary)}</p>
     <h4>Strengths</h4><ul class="pcl">${x.pros.map((l) => `<li class="up">▲ ${esc(l)}</li>`).join('')}</ul>
-    <h4>Concerns</h4><ul class="pcl">${x.cons.map((l) => `<li class="dn">▼ ${esc(l)}</li>`).join('')}</ul></div>`;
+    <h4>Concerns</h4><ul class="pcl">${x.cons.map((l) => `<li class="dn">▼ ${esc(l)}</li>`).join('')}</ul>
+    ${x.ev && x.ev.length ? `<h4 class="evtt">The numbers behind this grade</h4><p class="evnote">Real IPL ball-by-ball data. Recent seasons count most, long records count too, and small samples are pulled toward average.</p>${x.ev.map(evHTML).join('')}` : ''}</div>`;
   d.addEventListener('click', (e) => { if (e.target === d) closeRk(); });
   document.body.appendChild(d);
 }
@@ -845,14 +1103,18 @@ function crash() {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
     const ac = audio, t = ac.currentTime, b = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.6), ac.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2.2);
-    const s = ac.createBufferSource(), g = ac.createGain(), fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 1400; g.gain.value = 0.7; s.buffer = b; s.connect(fl).connect(g).connect(ac.destination); s.start(t);
+    const s = ac.createBufferSource(), g = ac.createGain(), fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 1400; g.gain.value = 0.7; s.buffer = b; s.connect(fl).connect(g).connect(master(ac)); s.start(t);
   } catch {}
 }
 
 // ---------- input handling ----------
+// keep the volume slider in sync after the top bar is redrawn; play a short blip when released
+document.addEventListener('change', (e) => { if (e.target.id === 'vol' && soundOn && volume > 0) thud(false); });
+setInterval(() => { const v = document.getElementById('vol'); if (v && document.activeElement !== v && Number(v.value) !== volume) v.value = volume; }, 300);
 document.addEventListener('input', (e) => {
   const id = e.target.id; if (!id) return;
   if (id === 'cb_amt') { const v = e.target.value.replace(/[^0-9.,]/g, ''); if (v !== e.target.value) e.target.value = v; }
+  if (id === 'vol') { volume = Number(e.target.value); store.set('iplvol', volume); if (audio) master(audio); return; }
   draft[id] = e.target.value;
   if (id === 'q') { cache.stage = null; render(); }
 });
@@ -926,7 +1188,18 @@ document.addEventListener('click', (e) => {
     case 'closesel': return send({ action: 'close_selection' });
     case 'startauc': return send({ action: 'start_auction' });
     case 'rkmore': return openRk(el.dataset.t, el.dataset.k);
+    case 'h2h': return openH2H();
+    case 'h2close': return closeH2H();
+    case 'h2why': { const w = document.getElementById('h2why'); if (w) { w.classList.toggle('on'); const q = document.querySelector('.h2q'); if (q) q.setAttribute('aria-expanded', w.classList.contains('on')); if (w.classList.contains('on')) w.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } return; }
+    case 'h2run': return h2run(el.dataset.mode);
+    case 'h2tab': H2.mode = el.dataset.mode; return h2paint();
+    case 'h2copy': return copyText(h2text());
     case 'rkclose': return closeRk();
+    case 'rkexp': { const k = el.dataset.t; rkOpen.has(k) ? rkOpen.delete(k) : rkOpen.add(k); cache.teams = null; return render(); }
+    case 'copyteam': { const tm = T(el.dataset.t); return tm && copyText(teamText(tm)); }
+    case 'copyimg': { const tm = T(el.dataset.t); return tm && copyImage([tm], 'team-' + tm.team_name.replace(/\W+/g, '-')); }
+    case 'copyallimg': return copyImage(liveTeams(), 'all-teams');
+    case 'copyall': return copyText(S.teams.filter((tm) => !tm.removed).map(teamText).join('\n\n'));
     case 'nextpool': return send({ action: 'next_pool', pool: el.dataset.pool });
     case 'pause': case 'resume': return send({ action: act });
     case 'reauc': return send({ action: 'reauction' });
@@ -940,12 +1213,13 @@ document.addEventListener('click', (e) => {
     case 'xadd': return lineupMove(id, 'xi');
     case 'xrm': return lineupMove(id, 'bench');
     case 'ximp': return lineupMove(id, 'imp');
-    case 'ximprm': return lineupMove(id, 'bench');
+    case 'ximp2': return lineupMove(id, 'imp2');
+    case 'ximprm': { const w = el.dataset.w === '2' ? 'imp2' : 'imp'; if (lineup[w] === id) lineup[w] = null; lastMoved = null; return render(); }
     case 'xcap': lineup.cap = lineup.cap === id ? null : id; return render();
     case 'xwk': lineup.wk = lineup.wk === id ? null : id; return render();
-    case 'xclear': lineup = { xi: [], imp: null, cap: null, wk: null }; return render();
+    case 'xclear': lineup = { xi: [], imp: null, imp2: null, cap: null, wk: null }; return render();
     case 'xauto': suggestXI(T(me)); lastMoved = null; return render();
-    case 'xsave': { const st = lineupState(T(me)); xiSaving = true; return send({ action: 'set_xi', xi: st.xi.map((p) => p.id), impact: st.imp ? st.imp.id : null, captain: st.cap, keeper: st.wk }); }
+    case 'xsave': { const st = lineupState(T(me)); xiSaving = true; return send({ action: 'set_xi', xi: st.xi.map((p) => p.id), impact: st.imp ? st.imp.id : null, impact_bowl: st.imp2 ? st.imp2.id : null, captain: st.cap, keeper: st.wk }); }
     case 'tg': toggle(tdraft.give, id); return render();
     case 'tw': toggle(tdraft.get, id); return render();
     case 'propose':

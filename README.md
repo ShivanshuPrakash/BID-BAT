@@ -56,7 +56,7 @@ When every team has saved, the final screen grades each team S, A, B or C and wr
 - Players marked low confidence had thin public data; the report says so. Edit `data/stats.json` to correct any rating.
 
 ## Player list and team picker
-`data/players.json` now has 401 players: the auction lists plus everyone who played at least one IPL 2024 or 2025 match (including retained stars such as Virat Kohli). Each player has a `team` and `season`: the franchise of his most recent season. On the selection screen use the **Team squad** dropdown to view one team and tick players, or press "Select all". Players with no `team` appear under "Other players". Squad lists were compiled from public pages and may have small errors; edit `team`/`season` in `data/players.json` to correct them.
+`data/players.json` now has 399 players: the auction lists plus everyone who played at least one IPL 2024 or 2025 match (including retained stars such as Virat Kohli). Each player has a `team` and `season`: the franchise of his most recent season. On the selection screen use the **Team squad** dropdown to view one team and tick players, or press "Select all". Players with no `team` appear under "Other players". Squad lists were compiled from public pages and may have small errors; edit `team`/`season` in `data/players.json` to correct them.
 
 ## Removing a team
 The host sees a **Remove** button (press twice to confirm) next to every other team in the lobby and in the squads list. A removed team is disconnected and cannot bid, trade or rejoin. If it held the top bid, that bid is void and the player restarts from base price. Its squad stays on record, and it is ignored when checking whether the auction is over, whether everyone has saved, and in the rankings.
@@ -99,5 +99,51 @@ Host can pick **Mix** to jumble every selected player into one random order (a s
 
 ## Player photos and the Kohli moment
 - Put a player photo in `public/photos/<player-name>.jpg` (lower-case, hyphens, e.g. `virat-kohli.jpg`). It replaces the jersey on his auction card. Virat Kohli's photo is already included.
+- A volume slider sits next to the sound button in the top bar. It scales every effect (hammer, coins, wall crash, big-bid sounds) and is remembered in the browser.
 - During the auction the host can tap **Mix** in the pool bar to jumble every player still to come into one surprise order (tap a pool to go back to pool order).
 - Virat Kohli has a special sold animation for any team: the throne picture (`public/epic/virat-kohli.jpg`), "The King" title, a gold shockwave, a counting price and fireworks. The pause after his sale is longer (6.6 s). To add another player, add him to `EPIC` in `src/engine.js` and `public/app.js` with a picture in `public/epic/`.
+
+## Impact players, team sheet and rankings list
+- Each team picks **two impact players**: one if you bat first (comes on when you field, usually a bowler) and one if you bowl first (comes on when you chase, usually a batter). The same player can fill both, so one extra player is enough. The report rates each choice for its situation.
+- The final screen shows each team as a **plain text sheet** (XI in batting order, captain, keeper, overseas, both impact players, bench) with a **Copy team** button and a **Copy all teams** button for pasting into another AI.
+- Rankings are a collapsed list in rank order. **Expand** a team to see the section scores, Read more pros and cons, impact players and bench.
+- Data fixes: Noor Ahmed is overseas; Abhishek Sharma, Naman Dhir, Nitish Rana, Tim David and other batters are now Batsmen, and Ashwin, Harpreet Brar and a few others are Spinners; duplicate entries for Vyshak and Arshad Khan were removed (399 players).
+
+## Ratings from real ball-by-ball data
+
+Player ratings are now computed from cricsheet IPL ball-by-ball files (`tools/build_stats.py`, output `data/computed.json`, name map `tools/cricsheet_map.json`).
+- Batters: runs above the league average per 100 balls (wickets cost ~18 runs), overall and for powerplay / middle / death. Bowlers: runs saved per over (wickets valued the same way), by phase.
+- Recent seasons count most (each season back keeps 55% of the weight), so retired players fade and new players with a good first season rate fairly. Small samples are pulled toward the league average, not toward zero.
+- Role ratings depend on where a player really bats (average batting position). Overs for all-rounders come from how often and how much they really bowl.
+- About 323 of 399 players have IPL data. The rest (debutants, uncapped, overseas newcomers) keep the older researched rating and show "limited IPL data".
+- To rebuild after new matches: `python3 tools/build_stats.py <folder of cricsheet IPL json files>`.
+- Tier cut-offs were recalibrated for the new scale (`node test/calibrate.js`).
+
+## Career vs recent form, and the numbers behind each grade
+- A player's rating blends the last seasons (recent weighted most) with his 2016-26 career. Players still active keep credit for a long record (proven match winners such as Bumrah are not dropped for a quiet spell); players who have not played since 2024 rely on recent data only.
+- "Read more" under each ranking section now ends with "The numbers behind this grade": for each player an **Overall profile (2016-2026)** and a **Last 2 years (2024-2026)** table (runs, strike rate, average, phase strike rates, or overs, wickets, economy, dot balls, phase economy), a season-by-season bar chart, and a plain verdict (proven, rising, dropping, limited data).
+- Team cards are now drawn as images. Each team shows a card with Copy image and Copy as text; the final bar has Copy all as image and Copy all as text. If the browser blocks image copy, the PNG is downloaded instead.
+
+## Legend sold-animations
+Nine players get their own sold animation, with sound, instead of the standard franchise one: Virat Kohli (The King, the longest and biggest: floodlights, lightning, throne reveal, 18, crown, fireworks, gold rain), Jasprit Bumrah (Boom Boom), Hardik Pandya (Clutch Pandya), KL Rahul (Kamal Lajawab), Rajat Patidar (Hamza Ali Mazari), Bhuvneshwar Kumar (Swing King), Josh Hazlewood (Hazel God), Shreyas Iyer (Sarpanch Sahab) and Shubman Gill (Prince of Cricket).
+- Code: `public/legends.js` (`LEGENDS` table at the top: names, titles, colours, timings). The engine holds the result screen for the animation length (`LEGEND_GAP` in `src/engine.js`; keep it at `dur + 0.4 s`).
+- Pictures: the animation uses `public/epic/<player-name>.jpg` if it exists (for example `public/epic/jasprit-bumrah.jpg`), otherwise the normal player photo from `public/photos/`.
+- To add a legend: add a row in `LEGENDS` and in `LEGEND_GAP`; pick one of the existing themes (boom, clutch, silk, dark, swing, divine, panch, royal, king).
+- With "reduce motion" turned on in the system, the simple animation is used instead.
+
+The legend scenes have a dark cinematic layer in front of the picture: drifting smoke, fire along the bottom, thunderstorm flashes with bolts and rumble (and rain for Bhuvneshwar). Strength per theme is in the `ATM` table in `public/legends.js`. The posters in `public/epic/` are the pictures used for the animations.
+
+Extra legends: Rohit Sharma ("Hitman Sharma": sixes flying out of the ground, big 45) and MS Dhoni ("Thala for a reason": Tamil தல, parai drum beats, whistle, temple-lamp fire). Their animation posters are `public/epic/rohit-sharma.jpg` and `public/epic/ms-dhoni.jpg`; the cards keep the normal photos from `public/photos/`.
+Kohli now has a stylised lion that roars behind him (jaw drops, eyes flare, claw marks tear across the screen, mane burns, real roar sound) twice during the scene.
+
+## Head to head (compare two teams, play 1,000 matches)
+
+After the rankings appear, the **Head to head** button lets you pick any two teams.
+
+- The **?** button next to the title explains what is measured and what it does not mean (luck, limited data, XI only). A reminder line also sits under every result.
+- **Compare stats** shows, line by line (openers, middle order, finishers, lower order, powerplay / middle / death bowling), how many runs each side adds or saves per match, plus the biggest contributors and weakest links with their IPL numbers.
+- **Play 1,000 matches** simulates the two playing XIs and gives a win percentage for each, the average score, and the first five matches.
+
+How it works (`src/h2h.js`): a team's expected score is the league average (2024–26) plus the runs its batters add, minus the runs the other side's bowlers save. It uses the same cricsheet-based player values as the ratings. Each match adds normal match-to-match swing (about 29 runs), and players with little IPL data add extra uncertainty, so the result is an estimate, not a promise.
+
+Notes: only the playing XI counts (not impact players); picking the teams in either order gives the same answer; both teams must have saved their XI.
