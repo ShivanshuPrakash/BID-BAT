@@ -740,3 +740,19 @@ body.hot:after{content:"";position:fixed;inset:0;z-index:2;pointer-events:none;b
 .h2why.on{display:block}.h2why h4{margin:0 0 8px;font-size:14px}.h2why p{margin:8px 0 4px}.h2why ul{margin:0;padding-left:18px}.h2why li{margin:3px 0}
 .h2luck{font-size:13px;color:var(--mut);margin:12px 0}
 .linkb{background:none;border:0;color:var(--tx);text-decoration:underline;cursor:pointer;font:inherit;padding:0}
+.slot.pickable{cursor:pointer}.slot.pickable:hover{border-color:var(--tx)}.slot.sel{border-style:solid;border-color:#f5c542;color:var(--tx);background:rgba(245,197,66,.08)}.slot .xpos{font-size:11px}
+
+/* ---- speed: lighter effects (no full-screen blends, no animated blur or brightness, no film grain) ---- */
+.lggrain{display:none}
+.lgnum,.lgpillar,.lgtamil,.lglion{mix-blend-mode:normal!important}
+.lglion,.lgnum,.lgtamil,.lgcrown,.lgnum.hm{filter:none!important}
+.lg-dark .lgbg{animation:none}
+@keyframes lgphk{0%{opacity:0;transform:scale(1.3)}25%{opacity:1}100%{opacity:1;transform:scale(1)}}
+.lgx{will-change:transform}
+.lgph,.lgttl,.lgsold,.lgnum,.lgtamil,.lglion,.lgcrown,.lgpillar,.lgplate,.lgsb,.lghalo{will-change:transform,opacity}
+.lgx.lite1 .lgph,.lgx.lite2 .lgph{box-shadow:0 0 30px var(--a)}
+.lgx.lite2 .lgttl b,.lgx.lite2 .lgsold .w{filter:none}
+.lgx.lite2::after{display:none}
+.lg-boss .lgbg{background:radial-gradient(80% 65% at 50% 70%,#4a0a34,#0a0210 78%)}
+.lg-boss .lgph{border-color:#ff2f9a}
+.lgnum.boss{font-size:min(46vh,34vw);-webkit-text-stroke:4px #ff2f9a;letter-spacing:.04em;top:50%;animation:lgnum 2.6s ease-out 1.5s forwards}

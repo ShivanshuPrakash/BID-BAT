@@ -75,6 +75,8 @@ let feed = [], feedSeq = 0, feedSeen = 0, feedInit = false, fPrev = { cur: null,
 const prevVals = {};
 let lastBigId = 0, bigLockUntil = 0, bigT = null;
 const locked = () => Date.now() < bigLockUntil;
+const pad11 = (a) => { const o = a.slice(0, 11).map((x) => (x == null ? null : x)); while (o.length < 11) o.push(null); return o; };
+let pickSlot = null;
 let lineup = null, xiBase = '', xiSig = '', xiSaving = false, lastMoved = null;
 let tdraft = { give: new Set(), get: new Set() }, counterOf = null;
 let wasLeft = false, wasRemoved = false, endArm = false, endT = null, rmArm = null, rmT = null;
@@ -377,7 +379,7 @@ const sortRole = (a, b) => ROLE_ORDER(a) - ROLE_ORDER(b) || a.name.localeCompare
 
 function lineupState(t) {
   const L = lineup, by = (id) => t.squad.find((p) => p.id === id);
-  const xi = L.xi.map(by).filter(Boolean), imp = L.imp ? by(L.imp) : null, imp2 = L.imp2 ? by(L.imp2) : null;
+  const slots = L.xi.map((i) => (i != null ? by(i) || null : null)), xi = slots.filter(Boolean), imp = L.imp ? by(L.imp) : null, imp2 = L.imp2 ? by(L.imp2) : null;
   const bench = t.squad.filter((p) => !L.xi.includes(p.id) && p.id !== L.imp && p.id !== L.imp2).sort(sortRole);
   const os = xi.filter((p) => p.overseas).length, keepersInXI = xi.filter((p) => p.wicketkeeper);
   const squadHasKeeper = t.squad.some((p) => p.wicketkeeper);
@@ -394,7 +396,7 @@ function lineupState(t) {
   const next = checks.find((c) => !c.ok);
   const saved = JSON.stringify([t.xi, t.impact || null, t.impact_bowl || null, t.captain || null, t.keeper || null]);
   const cur = JSON.stringify([xi.map((p) => p.id), imp ? imp.id : null, imp2 ? imp2.id : null, cap, wk]);
-  return { xi, imp, imp2, bench, os, wk, cap, checks, valid, impBad, next, dirty: saved !== cur, hasSaved: t.xi.length === 11 };
+  return { slots, xi, imp, imp2, bench, os, wk, cap, checks, valid, impBad, next, dirty: saved !== cur, hasSaved: t.xi.length === 11 };
 }
 
 const POS = ['Opener', 'Opener', 'One down', 'Middle order', 'Middle order', 'Middle order', 'Lower order', 'Lower order', 'Tail', 'Tail', 'Tail'];
@@ -402,7 +404,7 @@ function xcard(p, ctx, st, i, which) {
   const pop = p.id === lastMoved ? 'pop' : '', sub = `${esc(roleLabel(p))} · ${money(p.price)}`;
   const tag = p.overseas ? '<span class="tag os">OS</span>' : '';
   let act = '';
-  if (ctx === 'xi') act = `<button class="xbtn mv" data-act="xup" data-id="${p.id}" title="Move up the batting order" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>▲</button><button class="xbtn mv" data-act="xdn" data-id="${p.id}" title="Move down the batting order" aria-label="Move down" ${i === st.xi.length - 1 ? 'disabled' : ''}>▼</button>${p.wicketkeeper ? `<button class="xbtn k ${st.wk === p.id ? 'on' : ''}" data-act="xwk" data-id="${p.id}" title="Make wicketkeeper" aria-label="Make wicketkeeper">🧤</button>` : ''}
+  if (ctx === 'xi') act = `<button class="xbtn mv" data-act="xup" data-id="${p.id}" title="Move up the batting order" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>▲</button><button class="xbtn mv" data-act="xdn" data-id="${p.id}" title="Move down the batting order" aria-label="Move down" ${i === 10 ? 'disabled' : ''}>▼</button>${p.wicketkeeper ? `<button class="xbtn k ${st.wk === p.id ? 'on' : ''}" data-act="xwk" data-id="${p.id}" title="Make wicketkeeper" aria-label="Make wicketkeeper">🧤</button>` : ''}
       <button class="xbtn c ${st.cap === p.id ? 'on' : ''}" data-act="xcap" data-id="${p.id}" title="Make captain" aria-label="Make captain">C</button>
       <button class="xbtn" data-act="xrm" data-id="${p.id}" title="Move to bench" aria-label="Move to bench">✕</button>`;
   else if (ctx === 'bench') act = `<button class="xbtn imp wide" data-act="ximp" data-id="${p.id}" title="Impact player if you bat first" aria-label="Impact player if you bat first">⚡ Bat</button><button class="xbtn imp wide" data-act="ximp2" data-id="${p.id}" title="Impact player if you bowl first" aria-label="Impact player if you bowl first">⚡ Bowl</button>`;
@@ -417,11 +419,11 @@ function xiHTML() {
   const t = T(me);
   if (!t || !['auction', 'finished'].includes(S.phase) || !t.squad.length) return '';
   const srvSig = JSON.stringify([t.xi, t.impact, t.impact_bowl || null, t.captain, t.keeper]), inSquad = (i) => t.squad.some((p) => p.id === i);
-  const fromServer = () => ({ xi: t.xi.filter(inSquad), imp: t.impact && inSquad(t.impact) ? t.impact : null, imp2: t.impact_bowl && inSquad(t.impact_bowl) ? t.impact_bowl : null, cap: t.captain || null, wk: t.keeper || null });
+  const fromServer = () => ({ xi: pad11(t.xi.map((i) => (inSquad(i) ? i : null))), imp: t.impact && inSquad(t.impact) ? t.impact : null, imp2: t.impact_bowl && inSquad(t.impact_bowl) ? t.impact_bowl : null, cap: t.captain || null, wk: t.keeper || null });
   const draftSig = () => JSON.stringify([lineup.xi, lineup.imp, lineup.imp2 || null, lineup.cap, lineup.wk]);
   if (!lineup) {
     let kept = null; try { kept = JSON.parse(localStorage.getItem('iplxi:' + S.code + ':' + me) || 'null'); } catch {}
-    lineup = kept && kept.xi ? { xi: kept.xi.filter(inSquad), imp: kept.imp && inSquad(kept.imp) ? kept.imp : null, imp2: kept.imp2 && inSquad(kept.imp2) ? kept.imp2 : null, cap: kept.cap, wk: kept.wk } : fromServer();
+    lineup = kept && kept.xi ? { xi: pad11(kept.xi.map((i) => (i != null && inSquad(i) ? i : null))), imp: kept.imp && inSquad(kept.imp) ? kept.imp : null, imp2: kept.imp2 && inSquad(kept.imp2) ? kept.imp2 : null, cap: kept.cap, wk: kept.wk } : fromServer();
     xiSig = srvSig; xiBase = JSON.stringify([fromServer().xi, fromServer().imp, fromServer().imp2, fromServer().cap, fromServer().wk]);
   } else if (srvSig !== xiSig) {                    // the server copy changed (you saved, or a trade removed someone)
     const justSaved = xiSaving && t.xi.length === 11, wasClean = draftSig() === xiBase;
@@ -431,11 +433,11 @@ function xiHTML() {
     xiBase = JSON.stringify([fromServer().xi, fromServer().imp, fromServer().imp2, fromServer().cap, fromServer().wk]);
   }
   // buying or losing players never resets your lineup: keep everyone who is still in the squad, new players just join the bench
-  lineup.xi = lineup.xi.filter(inSquad); if (lineup.imp && !inSquad(lineup.imp)) lineup.imp = null; if (lineup.imp2 && !inSquad(lineup.imp2)) lineup.imp2 = null;
+  lineup.xi = pad11(lineup.xi.map((i) => (i != null && inSquad(i) ? i : null))); if (lineup.imp && !inSquad(lineup.imp)) lineup.imp = null; if (lineup.imp2 && !inSquad(lineup.imp2)) lineup.imp2 = null;
   if (lineup.cap && !lineup.xi.includes(lineup.cap)) lineup.cap = null; if (lineup.wk && !lineup.xi.includes(lineup.wk)) lineup.wk = null;
   try { localStorage.setItem('iplxi:' + S.code + ':' + me, JSON.stringify(lineup)); } catch {}
   const st = lineupState(t);
-  const slots = Array.from({ length: Math.max(0, 11 - st.xi.length) }, (_, k) => `<div class="slot"><span class="xn ghost">${st.xi.length + k + 1}</span>Tap a bench player or drag one here</div>`).join('');
+  const cells = st.slots.map((p, i) => p ? xcard(p, 'xi', st, i) : `<div class="slot pickable ${pickSlot === i ? 'sel' : ''}" data-act="xslot" data-slot="${i}" role="button" tabindex="0"><span class="xn ghost">${i + 1}</span><span><b class="xpos">${POS[i]}</b><br>${pickSlot === i ? 'Now tap a bench player' : 'Empty. Tap, then pick a player'}</span></div>`).join('');
   const chk = st.checks.map((c) => `<span class="chk ${c.ok ? 'ok' : ''}"><i>${c.ok ? '✓' : ''}</i>${c.label}</span>`).join('') +
     `<span class="chk ${st.imp && st.imp2 ? 'ok' : 'opt'}"><i>${st.imp && st.imp2 ? '✓' : ''}</i>Impact: ${st.imp ? 'bat ✓' : 'bat –'} ${st.imp2 ? 'bowl ✓' : 'bowl –'} (optional)</span>`;
   const note = st.impBad ? 'An overseas impact player is allowed only when your XI has 3 or fewer overseas players.' : st.next ? st.next.hint : st.dirty ? 'Looks good. Save to lock it in.' : 'Your team is saved. If you trade, you will need to save again.';
@@ -445,7 +447,7 @@ function xiHTML() {
     ${t.squad.length < 11 ? `<p class="sub">You need 11 players to set a playing XI. You have ${t.squad.length}. You can still save your team as it is.</p><div class="row"><button class="btn pri fit" data-act="xsaveteam" ${t.saved ? 'disabled' : ''}>${t.saved ? 'Team saved ✓' : 'Save team as it is'}</button></div>` : ''}
     <div class="xlayout">
       <div class="xzone field" data-zone="xi"><div class="zh"><b>Playing XI</b><span class="sub">Tap C for captain, 🧤 for wicketkeeper</span></div>
-        <div class="xgrid">${st.xi.map((p, i) => xcard(p, 'xi', st, i)).join('')}${slots}</div></div>
+        <div class="xgrid">${cells}</div></div>
       <div class="xside">
         <div class="xzone imp" data-zone="imp"><div class="zh"><b>⚡ Impact player if you bat first</b><span class="sub">Comes on when you field, usually a bowler</span></div>
           ${st.imp ? xcard(st.imp, 'imp', st) : '<div class="slot">Tap ⚡ Bat on a bench player or drag one here</div>'}</div>
@@ -455,19 +457,22 @@ function xiHTML() {
       </div>
     </div>
     <div class="row" style="margin-top:18px;align-items:center"><button class="btn pri fit" data-act="xsave" ${st.valid && st.xi.length === 11 ? '' : 'disabled'}>Save team</button>
-      <button class="btn fit" data-act="xauto">Suggest a balanced XI</button><button class="btn fit" data-act="xclear" ${lineup.xi.length || lineup.imp || lineup.imp2 ? '' : 'disabled'}>Clear</button>
+      <button class="btn fit" data-act="xauto">Suggest a balanced XI</button><button class="btn fit" data-act="xclear" ${lineup.xi.some(Boolean) || lineup.imp || lineup.imp2 ? '' : 'disabled'}>Clear</button>
       <span class="sub" style="flex:1 1 220px">${esc(note)}</span></div></div>`;
 }
 
-function lineupMove(pid, to) {
+function lineupMove(pid, to, idx) {
   const t = T(me), p = t.squad.find((x) => x.id === pid); if (!p) return;
   const L = lineup, inXI = L.xi.includes(pid), st = lineupState(t);
-  const free = () => { L.xi = L.xi.filter((i) => i !== pid); if (L.cap === pid) L.cap = null; if (L.wk === pid) L.wk = null; if (L.imp === pid) L.imp = null; if (L.imp2 === pid) L.imp2 = null; };
+  const free = () => { L.xi = L.xi.map((i) => (i === pid ? null : i)); if (L.cap === pid) L.cap = null; if (L.wk === pid) L.wk = null; if (L.imp === pid) L.imp = null; if (L.imp2 === pid) L.imp2 = null; };
   if (to === 'xi') {
-    if (inXI) return;
-    if (L.xi.length >= 11) return toast('Your XI is full. Move someone to the bench first.');
-    if (p.overseas && st.os >= 4) return toast('Only 4 overseas players can be in the playing XI.');
-    free(); L.xi.push(pid);
+    if (inXI) { if (idx == null || L.xi[idx] != null) return; L.xi[L.xi.indexOf(pid)] = null; L.xi[idx] = pid; pickSlot = null; }   // move to an empty batting slot
+    else {
+      let k = idx != null ? idx : pickSlot; if (k == null || L.xi[k] != null) k = L.xi.indexOf(null);
+      if (k < 0) return toast('Your XI is full. Move someone to the bench first.');
+      if (p.overseas && st.os >= 4) return toast('Only 4 overseas players can be in the playing XI.');
+      free(); L.xi[k] = pid; pickSlot = null;
+    }
   } else if (to === 'imp' || to === 'imp2') {
     if (p.overseas && !inXI && st.os >= 4) return toast('An overseas impact player needs 3 or fewer overseas players in the XI.');
     if (p.overseas && inXI && st.os - 1 >= 4) return toast('An overseas impact player needs 3 or fewer overseas players in the XI.');
@@ -496,7 +501,7 @@ function lineupSwap(dragged, target) {
   lastMoved = dragged; render(); setTimeout(() => { lastMoved = null; }, 600);
 }
 function lineupShift(pid, d) {
-  const L = lineup, i = L.xi.indexOf(pid), j = i + d; if (i < 0 || j < 0 || j >= L.xi.length) return;
+  const L = lineup, i = L.xi.indexOf(pid), j = i + d; if (i < 0 || j < 0 || j > 10) return;
   [L.xi[i], L.xi[j]] = [L.xi[j], L.xi[i]]; lastMoved = pid; render(); setTimeout(() => { lastMoved = null; }, 600);
 }
 function suggestXI(t) {
@@ -509,7 +514,7 @@ function suggestXI(t) {
   const rest = sq.filter((p) => !has(p)), osIn = pick.filter((p) => p.overseas).length;
   const imp = rest.find((p) => !p.overseas || osIn <= 3) || null, keepers = pick.filter((p) => p.wicketkeeper);
   const bowlImp = rest.find((p) => (p.type === 'Bowler' || p.type === 'Spinner') && (!p.overseas || osIn <= 3)) || imp, batImp = rest.find((p) => (p.type === 'Bowler' || p.type === 'Spinner' || p.type === 'All-rounder') && (!p.overseas || osIn <= 3)) || imp;
-  lineup = { xi: pick.map((p) => p.id), imp: batImp ? batImp.id : null, imp2: rest.find((p) => p.type === 'Batsman' && (!p.overseas || osIn <= 3)) ? rest.find((p) => p.type === 'Batsman' && (!p.overseas || osIn <= 3)).id : (bowlImp ? bowlImp.id : null), cap: (pick.slice().sort((a, b) => b.price - a.price)[0] || {}).id || null, wk: keepers.length ? keepers.sort((a, b) => b.price - a.price)[0].id : null };
+  lineup = { xi: pad11(pick.map((p) => p.id)), imp: batImp ? batImp.id : null, imp2: rest.find((p) => p.type === 'Batsman' && (!p.overseas || osIn <= 3)) ? rest.find((p) => p.type === 'Batsman' && (!p.overseas || osIn <= 3)).id : (bowlImp ? bowlImp.id : null), cap: (pick.slice().sort((a, b) => b.price - a.price)[0] || {}).id || null, wk: keepers.length ? keepers.sort((a, b) => b.price - a.price)[0].id : null };
 }
 
 function tradeHTML() {
@@ -627,6 +632,7 @@ function showWishFx(c) {
 const hideWishFx = () => $('#wishfx').classList.remove('on');
 
 // ---------- ambient floodlights + drifting dust ----------
+const fxBusy = () => { const f = document.getElementById('fx'); return !!(f && f.classList.contains('lgon')); };   // the dust stays still while a legend animation plays
 function startDust() {
   const cv = $('#dust'); if (!cv || reduce()) return;
   const x = cv.getContext('2d'); let W = 0, H = 0, col = '124,140,255';
@@ -637,7 +643,8 @@ function startDust() {
   let last = performance.now();
   (function loop(now) {
     requestAnimationFrame(loop);
-    if (now - last < 33) return;                       // about 30 frames a second is plenty for drifting dust
+    if (now - last < 33) return;
+    if (fxBusy()) return;                       // about 30 frames a second is plenty for drifting dust
     const dt = Math.min(80, now - last) / 1000; last = now;
     if (!document.hidden) {
       x.clearRect(0, 0, W, H);
@@ -1211,13 +1218,14 @@ document.addEventListener('click', (e) => {
     case 'xup': return lineupShift(id, -1);
     case 'xdn': return lineupShift(id, 1);
     case 'xadd': return lineupMove(id, 'xi');
+    case 'xslot': pickSlot = pickSlot === +el.dataset.slot ? null : +el.dataset.slot; return render();
     case 'xrm': return lineupMove(id, 'bench');
     case 'ximp': return lineupMove(id, 'imp');
     case 'ximp2': return lineupMove(id, 'imp2');
     case 'ximprm': { const w = el.dataset.w === '2' ? 'imp2' : 'imp'; if (lineup[w] === id) lineup[w] = null; lastMoved = null; return render(); }
     case 'xcap': lineup.cap = lineup.cap === id ? null : id; return render();
     case 'xwk': lineup.wk = lineup.wk === id ? null : id; return render();
-    case 'xclear': lineup = { xi: [], imp: null, imp2: null, cap: null, wk: null }; return render();
+    case 'xclear': pickSlot = null; lineup = { xi: pad11([]), imp: null, imp2: null, cap: null, wk: null }; return render();
     case 'xauto': suggestXI(T(me)); lastMoved = null; return render();
     case 'xsave': { const st = lineupState(T(me)); xiSaving = true; return send({ action: 'set_xi', xi: st.xi.map((p) => p.id), impact: st.imp ? st.imp.id : null, impact_bowl: st.imp2 ? st.imp2.id : null, captain: st.cap, keeper: st.wk }); }
     case 'tg': toggle(tdraft.give, id); return render();
@@ -1263,6 +1271,8 @@ document.addEventListener('drop', (e) => {
   const id = dragId; dragId = null; document.querySelectorAll('.over').forEach((x) => x.classList.remove('over'));
   const card = e.target.closest('.xc');
   if (card && +card.dataset.pid !== id && (z.dataset.zone === 'xi' || card.classList.contains('bench') || card.classList.contains('imp'))) return lineupSwap(id, +card.dataset.pid);
+  const sl = e.target.closest('[data-slot]');
+  if (sl && z.dataset.zone === 'xi') return lineupMove(id, 'xi', +sl.dataset.slot);
   lineupMove(id, z.dataset.zone);
 });
 

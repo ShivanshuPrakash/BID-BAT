@@ -15,6 +15,7 @@
     'Shreyas Iyer': { theme: 'panch', title: 'Sarpanch Sahab', sub: 'Shreyas Iyer', dur: 7800, ph: 2000, tt: 700, sd: 4400, pal: ['#ff9933', '#138808', '#fff4dc'] },
     'Rohit Sharma': { theme: 'hitman', title: 'Hitman Sharma', sub: 'Rohit Sharma · 45', dur: 7800, ph: 1800, tt: 900, sd: 4400, pal: ['#2f7bff', '#ffd24a', '#ffffff'] },
     'MS Dhoni': { theme: 'thala', title: 'Thala for a reason', sub: 'MS Dhoni · தல · 7', dur: 7800, ph: 1900, tt: 2300, sd: 4600, pal: ['#f5c518', '#ffe27a', '#ff7a00'] },
+    'Jos Buttler': { theme: 'boss', title: 'Jos the Boss', sub: 'Jos Buttler', dur: 7800, ph: 1800, tt: 2200, sd: 4500, pal: ['#ff2f9a', '#ffd1ec', '#3a4bff'], img: '/epic/jos-buttler.jpg' },
     'Shubman Gill': { theme: 'royal', title: 'Prince of Cricket', sub: 'Shubman Gill', dur: 7800, ph: 1700, tt: 2400, sd: 4600, pal: ['#6d5cff', '#f0c96a', '#ffffff'] },
   };
   window.LEGENDS = LEGENDS;
@@ -58,6 +59,13 @@
     thala: (ac, t) => { const beats = [0, 0.35, 0.7, 0.9, 1.25, 1.6, 1.8, 2.15]; beats.forEach((d, i) => { kick(ac, t + 0.4 + d, i % 2 ? 150 : 110, 0.8, 0.22); noise(ac, t + 0.4 + d, 0.1, 0.35, 2500, 900, 'bandpass', 2); });
       for (let k = 0; k < 2; k++) { const o = ac.createOscillator(), l = ac.createOscillator(), lg = ac.createGain(), g = ac.createGain(), b = t + 2.5 + k * 0.5; o.type = 'sine'; o.frequency.value = 2900; l.frequency.value = 38; lg.gain.value = 120; l.connect(lg).connect(o.frequency); env(ac, g, b, 0.22, 0.02, 0.4); o.connect(g).connect(out(ac)); o.start(b); l.start(b); o.stop(b + 0.5); l.stop(b + 0.5); }
       pad(ac, t + 2.2, [N.D4, N.A4, N.D4 * 2, N.A4 * 2], 4, 0.14, 'triangle', 0.4, 2800); kick(ac, t + 2.3, 70, 0.9, 0.7); },
+    boss: (ac, t) => {
+      [0.6, 1.2, 1.8].forEach((d, i) => { kick(ac, t + d, 58, 1, 0.55); noise(ac, t + d, 0.1, 0.9, 6000, 1800, 'highpass'); tone(ac, t + d, 200 + i * 40, 0.1, 0.4, 'square', 0.001); noise(ac, t + d + 0.3, 0.9, 0.3 + i * 0.08, 500, 2600, 'bandpass', 0.6); });
+      noise(ac, t + 0.2, 5, 0.18, 300, 1400, 'bandpass', 0.5);
+      [N.A3, N.C4, N.E4].forEach((f, i) => tone(ac, t + 2.3 + i * 0.08, f, 1.4, 0.2, 'sawtooth', 0.01)); pad(ac, t + 2.3, [N.A3, N.E4, N.A4, N.C5], 4, 0.2, 'sawtooth', 0.1, 2400);
+      kick(ac, t + 2.3, 52, 1, 1.0); noise(ac, t + 2.3, 1.2, 0.6, 5000, 100, 'lowpass');
+      [3.0, 3.35, 3.7].forEach((d) => { kick(ac, t + d, 90, 0.6, 0.25); noise(ac, t + d + 0.17, 0.12, 0.3, 4000, 1500, 'highpass'); });
+    },
     king: (ac, t) => {
       [0.3, 0.6, 0.9, 1.2, 1.5, 1.8].forEach((d) => { tone(ac, t + d, 90, 0.18, 0.35, 'square', 0.002); noise(ac, t + d, 0.25, 0.4, 3000, 400, 'highpass'); });
       noise(ac, t + 0.2, 8, 0.28, 300, 1200, 'bandpass', 0.6);
@@ -72,9 +80,10 @@
 
   // ---------- canvas helpers ----------
   const R = Math.random, TAU = Math.PI * 2, ease = (k) => 1 - Math.pow(1 - Math.max(0, Math.min(1, k)), 3), clamp01 = (k) => Math.max(0, Math.min(1, k));
-  const glow = (g, x, y, r, c, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, c); gr.addColorStop(1, 'transparent'); g.globalAlpha = a; g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); g.globalAlpha = 1; };
+  const GL = {};
+  const glow = (g, x, y, r, c, a) => { let sp = GL[c]; if (!sp) { sp = GL[c] = document.createElement('canvas'); sp.width = sp.height = 96; const x2 = sp.getContext('2d'), gr = x2.createRadialGradient(48, 48, 0, 48, 48, 48); gr.addColorStop(0, c); gr.addColorStop(1, 'transparent'); x2.fillStyle = gr; x2.fillRect(0, 0, 96, 96); } g.globalAlpha = a; g.drawImage(sp, x - r, y - r, r * 2, r * 2); g.globalAlpha = 1; };
   const once = (S, k, t, at, fn) => { if (t >= at && !S.done[k]) { S.done[k] = 1; fn(); } };
-  const emit = (S, n, x, y, sp, cols, o = {}) => { for (let i = 0; i < n; i++) { const a = o.up ? -Math.PI / 2 + (R() - .5) * (o.spread || 1) : R() * TAU, v = sp * (0.3 + R() * 0.9); S.p.push({ x: x + (o.jx || 0) * (R() - .5), y: y + (o.jy || 0) * (R() - .5), vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1, dl: o.dl || 0.014 + R() * 0.01, r: o.r || 1.5 + R() * 2, c: cols[i % cols.length], g: o.g ?? 0.06, f: o.f ?? 0.99, kind: o.kind || 'dot' }); } };
+  const emit = (S, n, x, y, sp, cols, o = {}) => { if (S.lite) n = Math.max(1, Math.ceil(n * (S.lite > 1 ? 0.35 : 0.6))); for (let i = 0; i < n; i++) { const a = o.up ? -Math.PI / 2 + (R() - .5) * (o.spread || 1) : R() * TAU, v = sp * (0.3 + R() * 0.9); S.p.push({ x: x + (o.jx || 0) * (R() - .5), y: y + (o.jy || 0) * (R() - .5), vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1, dl: o.dl || 0.014 + R() * 0.01, r: o.r || 1.5 + R() * 2, c: cols[i % cols.length], g: o.g ?? 0.06, f: o.f ?? 0.99, kind: o.kind || 'dot' }); } };
   const stepP = (g, S) => {
     for (let i = S.p.length - 1; i >= 0; i--) { const q = S.p[i]; q.x += q.vx; q.y += q.vy; q.vy += q.g; q.vx *= q.f; q.l -= q.dl; if (q.l <= 0) { S.p.splice(i, 1); continue; }
       g.globalAlpha = Math.min(1, q.l * 1.6); g.fillStyle = q.c;
@@ -130,7 +139,7 @@
       for (const m of S.smoke) { m.y -= m.v; m.x += Math.sin(t / 1500 + m.o) * 0.5; if (m.y < -m.r) m.y = H + m.r; glow(g, m.x, m.y, m.r, pal[0], 0.1 * clamp01(t / 700)); }
       S.slashes = S.slashes || [];
       [[500, 0.1, 0.1, 0.95, 0.75], [900, 0.9, 0.12, 0.08, 0.8], [1300, 0.15, 0.85, 0.9, 0.2]].forEach(([at, x0, y0, x1, y1], i) => once(S, 's' + i, t, at, () => { S.slashes.push({ t0: t, x0: x0 * W, y0: y0 * H, x1: x1 * W, y1: y1 * H }); hit(0.7, 14); emit(S, 36, (x0 + x1) / 2 * W, (y0 + y1) / 2 * H, 9, ['#fff', pal[0]], { dl: 0.03, g: 0.02 }); }));
-      for (const s of S.slashes) { const k = (t - s.t0) / 700; if (k > 1) continue; const p = ease(k * 2.2); g.globalAlpha = 1 - clamp01(k); g.strokeStyle = '#fff'; g.shadowColor = pal[0]; g.shadowBlur = 26; g.lineWidth = 7 * (1 - k) + 1; g.beginPath(); g.moveTo(s.x0, s.y0); g.lineTo(s.x0 + (s.x1 - s.x0) * p, s.y0 + (s.y1 - s.y0) * p); g.stroke(); g.shadowBlur = 0; g.globalAlpha = 1; }
+      for (const s of S.slashes) { const k = (t - s.t0) / 700; if (k > 1) continue; const p = ease(k * 2.2); g.globalAlpha = 1 - clamp01(k); g.strokeStyle = pal[0]; g.lineWidth = 20 * (1 - k) + 4; g.beginPath(); g.moveTo(s.x0, s.y0); g.lineTo(s.x0 + (s.x1 - s.x0) * p, s.y0 + (s.y1 - s.y0) * p); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 7 * (1 - k) + 1; g.beginPath(); g.moveTo(s.x0, s.y0); g.lineTo(s.x0 + (s.x1 - s.x0) * p, s.y0 + (s.y1 - s.y0) * p); g.stroke(); g.globalAlpha = 1; }
       once(S, 'boom', t, 1900, () => { hit(1, 20); S.cx = W / 2; S.cy = H * 0.5; rings(S, t, W, H, 1900, pal[0], 3); emit(S, 90, W / 2, H * 0.5, 11, [pal[0], '#fff', pal[2]], { dl: 0.016, g: 0.03 }); });
       if (t > 2000 && R() < 0.3) emit(S, 1, R() * W, H + 5, 3, [pal[0], '#ff6a5e'], { up: 1, spread: .5, g: -0.01, dl: 0.008 });
     },
@@ -178,6 +187,20 @@
       if (R() < 0.7) { emit(S, 1, R() * W, -10, 1.5, [pal[1], '#fff', pal[0]], { g: 0.012, f: 0.998, dl: 0.004, r: 4 + R() * 3, kind: 'petal' }); const q = S.p[S.p.length - 1]; q.vy = 1 + R() * 2; q.vx = (R() - .5) * 2; }
       if (t > 400 && R() < 0.4) emit(S, 1, R() * W, H + 4, 3, [pal[0], pal[2]], { up: 1, spread: .6, g: -0.01, dl: 0.007, r: 2 + R() * 2 });
     },
+    boss(g, t, W, H, S, hit, pal) {
+      const cx = W / 2, sx = cx, sy = H * 0.86;
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 3; i++) { const a = Math.sin(t / 1100 + i * 2.1) * 0.45, x0 = W * (0.2 + i * 0.3), x1 = x0 + Math.tan(a) * H, w = W * 0.14; g.globalAlpha = 0.09 * clamp01(t / 700); g.fillStyle = i === 1 ? pal[1] : pal[0]; g.beginPath(); g.moveTo(x0 - 14, 0); g.lineTo(x0 + 14, 0); g.lineTo(x1 + w, H); g.lineTo(x1 - w, H); g.closePath(); g.fill(); }
+      g.restore(); g.globalAlpha = 1;
+      [[600, -0.3, 1.1], [1200, 0.36, 1.2], [1800, 0.02, 1.35]].forEach(([at, dx, hh], i) => {
+        const k = (t - at) / 1150;
+        once(S, 'b' + i, t, at, () => { hit(0.5, 20); S.cx = sx; S.cy = sy; rings(S, t, W, H, at, pal[0], 2); emit(S, 50, sx, sy, 11, [pal[0], pal[1], '#fff'], { dl: 0.025, g: 0.06 }); });
+        if (k < 0 || k > 1.1) return; const ex = cx + dx * W * 1.5, ey = -H * 0.2, px = (q) => sx + (ex - sx) * q, py = (q) => sy + (ey - sy) * q - Math.sin(Math.min(q, 1) * Math.PI) * H * 0.35 * hh;
+        for (let j = 0; j < 16; j++) { const q = Math.max(0, Math.min(1, k) - j * 0.018); g.globalAlpha = (1 - j / 16) * 0.75; g.fillStyle = j < 3 ? '#fff' : pal[0]; g.beginPath(); g.arc(px(q), py(q), 14 - j * 0.7, 0, TAU); g.fill(); } g.globalAlpha = 1; });
+      for (const [i, at] of [2600, 3100, 3600, 4200].entries()) once(S, 'cam' + i, t, at, () => { for (let k = 0; k < 14; k++) S.p.push({ x: R() * W, y: H * (0.55 + R() * 0.45), vx: 0, vy: 0, l: 1, dl: 0.09, r: 3 + R() * 4, c: '#fff', g: 0, f: 1 }); });
+      once(S, 'fin', t, 2300, () => { hit(1, 24); S.cx = cx; S.cy = H * 0.45; rings(S, t, W, H, 2300, pal[0], 3); emit(S, 80, cx, H * 0.4, 13, [pal[0], pal[1], '#fff'], { dl: 0.012, g: 0.07 }); });
+      once(S, 'conf', t, 4400, () => { emit(S, 90, cx, H * 0.3, 10, [pal[0], pal[1], pal[2], '#fff'], { dl: 0.009, g: 0.09, kind: 'rect' }); });
+    },
     king(g, t, W, H, S, hit, pal) {
       const gold = pal[0], cx = W / 2;
       // stage 1: floodlights switch on, one by one
@@ -191,7 +214,7 @@
       // the lion roars: claw marks tear across the screen and the mane burns
       once(S, 'roar', t, 3400, () => { S.claw = t; hit(1, 38); S.cx = cx; S.cy = H * 0.45; rings(S, t, W, H, 3400, '#fff', 3); rings(S, t, W, H, 3500, gold, 3); emit(S, 160, cx, H * 0.45, 17, [gold, '#fff', pal[2]], { dl: 0.011, g: 0.04 }); });
       once(S, 'roar2', t, 6100, () => { hit(0.9, 26); rings(S, t, W, H, 6100, gold, 3); emit(S, 90, cx, H * 0.45, 14, [gold, pal[2], '#fff'], { dl: 0.012, g: 0.05 }); });
-      if (S.claw) { const k = (t - S.claw) / 1900; if (k < 1) for (let j = 0; j < 3; j++) { const p = ease((t - S.claw - j * 70) / 240), off = (j - 1) * Math.min(W, H) * 0.16; if (p <= 0) continue; const x0 = W * 0.08 + off * 0.6, y0 = -H * 0.05, x1 = W * 0.92 + off * 0.6, y1 = H * 1.05; g.save(); g.globalAlpha = (1 - clamp01((k - 0.35) / 0.65)); g.shadowColor = gold; g.shadowBlur = 30; g.fillStyle = '#fff'; g.beginPath(); const mx = x0 + (x1 - x0) * p, my = y0 + (y1 - y0) * p, nx = 14, ny = 4; g.moveTo(x0, y0); g.lineTo(mx - nx, my + ny * 2); g.lineTo(mx, my); g.lineTo(mx + nx * 0.2, my - ny); g.closePath(); g.fill(); g.restore(); } }
+      if (S.claw) { const k = (t - S.claw) / 1900; if (k < 1) for (let j = 0; j < 3; j++) { const p = ease((t - S.claw - j * 70) / 240), off = (j - 1) * Math.min(W, H) * 0.16; if (p <= 0) continue; const x0 = W * 0.08 + off * 0.6, y0 = -H * 0.05, x1 = W * 0.92 + off * 0.6, y1 = H * 1.05; g.save(); g.globalAlpha = (1 - clamp01((k - 0.35) / 0.65)); g.fillStyle = '#fff'; g.beginPath(); const mx = x0 + (x1 - x0) * p, my = y0 + (y1 - y0) * p, nx = 14, ny = 4; g.moveTo(x0, y0); g.lineTo(mx - nx, my + ny * 2); g.lineTo(mx, my); g.lineTo(mx + nx * 0.2, my - ny); g.closePath(); g.fill(); g.restore(); } }
       if (t > 3300 && t < 7600) for (let i = 0; i < 3; i++) { const a = R() * TAU, r0 = Math.min(W, H) * 0.42; emit(S, 1, cx + Math.cos(a) * r0, H * 0.45 + Math.sin(a) * r0, 3.5, [gold, pal[2], '#fff'], { up: 1, spread: 1.2, g: -0.02, dl: 0.014, r: 2 + R() * 3 }); }
       // stage 3: embers throughout, light pillar and gold shower when he is crowned
       if (t > 1800 && R() < 0.9) emit(S, 2, R() * W, H + 4, 3.5, [gold, pal[1], pal[2]], { up: 1, spread: .7, g: -0.012, dl: 0.006, r: 1.5 + R() * 2.5 });
@@ -206,6 +229,7 @@
   // per theme: smoke tint, fire (start ms, strength, where), storm (lightning every few seconds), rain
   const ATM = {
     king:   { smoke: [200, 170, 120], fire: [2200, 1.5, 'all'], storm: 1, strike: 1.4 },
+    boss:   { smoke: [200, 60, 140], fire: [1400, 0.6, 'all'], storm: 0.7 },
     hitman: { smoke: [110, 140, 210], fire: [1200, 0.8, 'all'], storm: 1 },
     thala:  { smoke: [190, 160, 60], fire: [300, 1.1, 'sides'], storm: 0.7 },
     boom:   { smoke: [120, 150, 200], fire: [900, 0.8, 'all'], storm: 1 },
@@ -223,16 +247,16 @@
     return (SPR = { smoke: mk([[0, 'rgba(255,255,255,.55)'], [0.5, 'rgba(255,255,255,.2)'], [1, 'rgba(255,255,255,0)']]), fire: mk([[0, 'rgba(255,190,90,.95)'], [0.3, 'rgba(255,110,25,.7)'], [0.65, 'rgba(190,30,5,.3)'], [1, 'rgba(90,5,0,0)']]) });
   };
   function front(g, t, W, H, S, cfg, thunder) {
-    const F = S.f = S.f || { smoke: [...Array(16)].map(() => ({ x: R() * W, y: H * (0.45 + R() * 0.6), r: Math.min(W, H) * (0.35 + R() * 0.45), v: 0.15 + R() * 0.35, o: R() * TAU })), fl: [], next: 700 + R() * 700, bolts: [], rain: [] };
+    const F = S.f = S.f || { smoke: [...Array(8)].map(() => ({ x: R() * W, y: H * (0.45 + R() * 0.6), r: Math.min(W, H) * (0.3 + R() * 0.3), v: 0.15 + R() * 0.35, o: R() * TAU })), fl: [], next: 700 + R() * 700, bolts: [], rain: [] };
     const sp = sprites(), fade = clamp01(t / 1200);
     // smoke: dark, tinted, low and drifting (it hides nothing important, it just makes the scene heavy)
     if (!F.spr) { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = `rgb(${cfg.smoke.map((v) => Math.round(v * 0.22)).join(',')})`; x.fillRect(0, 0, 128, 128); x.globalCompositeOperation = 'destination-in'; x.drawImage(sp.smoke, 0, 0); F.spr = c; }
-    g.save(); g.globalAlpha = 0.5 * fade;
-    for (const m of F.smoke) { m.x += Math.sin(t / 2200 + m.o) * 0.4 + m.v * 0.3; m.y -= m.v * 0.2; if (m.x > W + m.r) m.x = -m.r; if (m.y < H * 0.55) m.y = H * 1.1; g.drawImage(F.spr, m.x - m.r, m.y - m.r * 0.6, m.r * 2, m.r * 1.2); }
+    g.save(); g.globalAlpha = 0.6 * fade;
+    if (S.lite < 1) for (const m of F.smoke) { m.x += Math.sin(t / 2200 + m.o) * 0.4 + m.v * 0.3; m.y -= m.v * 0.2; if (m.x > W + m.r) m.x = -m.r; if (m.y < H * 0.55) m.y = H * 1.1; g.drawImage(F.spr, m.x - m.r, m.y - m.r * 0.6, m.r * 2, m.r * 1.2); }
     g.restore();
     // fire along the bottom (and torches at the sides for the Sarpanch scene)
-    if (cfg.fire && t > cfg.fire[0]) {
-      const k = clamp01((t - cfg.fire[0]) / 1500) * cfg.fire[1], n = Math.floor(3.5 * k + R() * 3.5 * k), sides = cfg.fire[2] === 'sides';
+    if (cfg.fire && t > cfg.fire[0] && S.lite < 2) {
+      const k = clamp01((t - cfg.fire[0]) / 1500) * cfg.fire[1], n = Math.floor((2.2 * k + R() * 2.2 * k) * (S.lite ? 0.5 : 1)), sides = cfg.fire[2] === 'sides';
       for (let i = 0; i < n; i++) { const x = sides ? (R() < 0.5 ? W * (0.02 + R() * 0.1) : W * (0.88 + R() * 0.1)) : R() * W, y = sides ? H * (0.55 + R() * 0.3) : H + 10; F.fl.push({ x, y, vx: (R() - .5) * 1.4, vy: -(1.6 + R() * 3.2) * (sides ? 0.8 : 1), l: 1, dl: 0.022 + R() * 0.02, r: (sides ? 34 : 38) + R() * 46 }); }
       g.save(); g.globalCompositeOperation = 'lighter';
       for (let i = F.fl.length - 1; i >= 0; i--) { const q = F.fl[i]; q.x += q.vx + Math.sin(t / 160 + q.y) * 0.6; q.y += q.vy; q.l -= q.dl; if (q.l <= 0) { F.fl.splice(i, 1); continue; } const r = q.r * (0.4 + q.l * 0.7); g.globalAlpha = Math.min(1, q.l * 1.1) * 0.4; g.drawImage(sp.fire, q.x - r, q.y - r, r * 2, r * 2); }
@@ -244,7 +268,7 @@
     if (cfg.storm && t > F.next) { const str = cfg.strike || 1; F.next = t + (1500 + R() * 2200) / cfg.storm; F.flash = 0.2 * str; F.dbl = t + 130; const bx = W * (0.1 + R() * 0.8); F.bolts.push({ t0: t, x: bx, tx: bx + (R() - .5) * W * 0.3 }); thunder(str); S.shake = Math.max(S.shake, 6 * str); }
     if (F.dbl && t > F.dbl) { F.flash = 0.15; F.dbl = 0; }
     for (let i = F.bolts.length - 1; i >= 0; i--) { const b = F.bolts[i], k = t - b.t0; if (k > 320) { F.bolts.splice(i, 1); continue; } if (k < 200) { g.save(); g.globalAlpha = k < 120 ? 1 : 0.5; bolt(g, b.x, 0, b.tx, H * (0.45 + R() * 0.2), 'rgba(170,190,255,1)', 2.2); g.restore(); } }
-    if (F.flash > 0.015) { g.fillStyle = `rgba(200,215,255,${F.flash})`; g.fillRect(0, 0, W, H); F.flash *= 0.88; }
+    if (F.flash > 0.015 && S.lite < 2) { g.fillStyle = `rgba(200,215,255,${F.flash})`; g.fillRect(0, 0, W, H); F.flash *= 0.88; }
   }
   const rumble = (str) => { const ac = AC(); if (!ac) return; const t = ac.currentTime; noise(ac, t, 1.7, 0.55 * Math.min(1.4, str), 700, 60, 'lowpass', 0.7); noise(ac, t + 0.1, 0.5, 0.35, 3000, 400, 'bandpass', 1); };
 
@@ -270,6 +294,7 @@
     swing: () => CROWN.replace('lgcrown', 'lgcrown swc'),
     royal: () => '<div class="lgcurt l"></div><div class="lgcurt r"></div>' + CROWN.replace('lgcrown', 'lgcrown rc'),
     hitman: () => '<div class="lgnum hm">45</div>',
+    boss: () => '<div class="lgnum boss">BOSS</div>',
     thala: () => '<div class="lgtamil">தல</div>',
     king: () => LION + '<div class="lgnum">18</div>' + CROWN.replace('lgcrown', 'lgcrown kc') + '<div class="lgpillar"></div>',
     panch: () => '<div class="lgplate"><i></i><i></i><b>Sarpanch<br>Sahab</b><u><s></s><s></s><s></s></u></div>',
@@ -294,22 +319,26 @@
       <canvas id="lgf"></canvas><div class="lggrain"></div>
       <div class="lgttl"><small>${esc(sub)}</small><b>${esc(title)}</b></div>
       <div class="lgsold"><div class="w">Sold</div><div class="n">${esc(r.player.name)}</div><div class="p">${badge(team, 'sm')}<span>${esc(r.team)} for <b id="lgprice">${money(0)}</b></span></div></div></div>`;
-    const root = fx.querySelector('.lgx'), cv = document.getElementById('lgc'), W = innerWidth, H = innerHeight, dpr = Math.min(1.5, devicePixelRatio || 1);
+    const root = fx.querySelector('.lgx'), cv = document.getElementById('lgc'), W = innerWidth, H = innerHeight, dpr = Math.min(1, Math.sqrt(1100000 / (innerWidth * innerHeight)));   // about a million pixels is plenty for soft effects
     cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext('2d'); g.scale(dpr, dpr);
     const fcv = document.getElementById('lgf'); fcv.width = W * dpr; fcv.height = H * dpr; const gf = fcv.getContext('2d'); gf.scale(dpr, dpr);
-    const S = { p: [], rings: [], done: {}, flash: 0, shake: 0, cx: W / 2, cy: H / 2 }, atm = ATM[L.theme];
+    const S = { p: [], rings: [], done: {}, flash: 0, shake: 0, cx: W / 2, cy: H / 2, lite: window.__lgLite != null ? window.__lgLite : ((navigator.hardwareConcurrency || 8) <= 4 ? 1 : 0) }, atm = ATM[L.theme];
     const hit = (f, s) => { S.flash = Math.max(S.flash, f); S.shake = Math.max(S.shake, s); };
     const ac = AC(); if (ac && SND[L.theme]) { try { SND[L.theme](ac, ac.currentTime + 0.05); } catch { /* sound is optional */ } }
     const T0 = performance.now(), draw = DRAW[L.theme];
     // when SOLD lands, count the price up
     tm.push(setTimeout(() => { const pe = document.getElementById('lgprice'), st = performance.now(); window.__lgIv = setInterval(() => { const k = clamp01((performance.now() - st) / 1500); if (pe) pe.textContent = money(Math.round(r.price * ease(k))); if (k >= 1) clearInterval(window.__lgIv); }, 40); }, L.sd + 300));
     tm.push(setTimeout(() => { try { thud(true); } catch { /* sound */ } }, L.sd));
+    let lastF = 0, ema = 16, lastDown = 0;
+    root.classList.add('lite' + S.lite);
     function frame(now) {
-      const t = now - T0; g.clearRect(0, 0, W, H);
+      const t = now - T0; if (lastF) { ema = ema * 0.88 + (now - lastF) * 0.12; } lastF = now;
+      if (t > 500 && ema > 25 && S.lite < 2 && now - lastDown > 700) { S.lite++; lastDown = now; ema = 16; window.__lgLite = S.lite; root.classList.add('lite' + S.lite); if (S.lite > 1) gf.clearRect(0, 0, W, H); }   // too slow: quietly drop the heavy extras
+      g.clearRect(0, 0, W, H);
       draw(g, t, W, H, S, hit, pal); drawRings(g, S, t, W, H); stepP(g, S);
-      gf.clearRect(0, 0, W, H); if (atm) front(gf, t, W, H, S, atm, rumble);
+      if (atm && S.lite < 2) { gf.clearRect(0, 0, W, H); front(gf, t, W, H, S, atm, rumble); }
       if (S.flash > 0.02) { g.fillStyle = `rgba(255,255,255,${S.flash})`; g.fillRect(0, 0, W, H); S.flash *= 0.86; }
-      if (S.shake > 0.4) { root.style.transform = `translate(${(R() - .5) * S.shake}px,${(R() - .5) * S.shake}px)`; S.shake *= 0.9; } else if (root.style.transform) root.style.transform = '';
+      if (S.shake > 0.4 && S.lite < 2) { root.style.transform = `translate(${(R() - .5) * S.shake}px,${(R() - .5) * S.shake}px)`; S.shake *= 0.9; } else if (root.style.transform) root.style.transform = '';
       if (t < L.dur) raf = requestAnimationFrame(frame);
     }
     raf = requestAnimationFrame(frame);

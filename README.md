@@ -147,3 +147,15 @@ After the rankings appear, the **Head to head** button lets you pick any two tea
 How it works (`src/h2h.js`): a team's expected score is the league average (2024–26) plus the runs its batters add, minus the runs the other side's bowlers save. It uses the same cricsheet-based player values as the ratings. Each match adds normal match-to-match swing (about 29 runs), and players with little IPL data add extra uncertainty, so the result is an estimate, not a promise.
 
 Notes: only the playing XI counts (not impact players); picking the teams in either order gives the same answer; both teams must have saved their XI.
+
+## Playing XI: any batting slot
+
+The XI builder has 11 fixed batting slots. You can fill them in any order, for example put a bowler straight into slots 10 and 11 and leave the rest empty. Tap an empty slot and then a bench player, drag a player onto a slot, or tap a bench player to fill the first empty slot. The ▲ ▼ buttons move a player into the next slot even if it is empty. Save is available once all 11 slots are filled.
+
+## Jos Buttler, "Jos the Boss"
+
+Legend animation `boss` (pink spotlights, three big hits, camera flashes, confetti, a huge BOSS word). Card photo: `public/photos/jos-buttler.jpg`; animation picture: `public/epic/jos-buttler.jpg`.
+
+## Smoother animations
+
+Legend animations draw on smaller canvases (about one million pixels), reuse cached glow images, and no longer use film grain, full-screen blends, animated blur or shadow blur. The animation also watches its own speed: on a slow computer it quietly drops the smoke, fire, flashes and shake, and keeps that setting for the next animations. The background dust pauses while a legend plays.
