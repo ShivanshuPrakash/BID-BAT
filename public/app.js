@@ -46,8 +46,15 @@ function jersey(p, c1, c2, mini) {
     <text x="100" y="146" text-anchor="middle" font-family="Big Shoulders Display,Impact,sans-serif" font-weight="900" font-size="48" fill="${tx}" opacity=".9">${esc(initials(p.name))}</text>`}</svg>`;
 }
 const kit = (p) => { const f = FR[p.team]; return f ? [f.c1, f.c2] : [null, null]; };
+const preloaded = new Set(), keep = [];
+function preloadPhotos() {                      // fetch every card photo and sold poster once, so a card never waits for its picture
+  const urls = [];
+  for (const p of (S && S.players) || []) { if (p.photo) urls.push(p.photo); if (window.LEGENDS && window.LEGENDS[p.name] && window.LEGENDS[p.name].img) urls.push(window.LEGENDS[p.name].img); }
+  for (const u of urls) { if (preloaded.has(u)) continue; preloaded.add(u); const im = new Image(); im.decoding = 'async'; im.src = u; keep.push(im); if (im.decode) im.decode().catch(() => {}); }
+}
 function portrait(p) {
-  return `<div class="pcard" id="pcard"><div class="pfig"><span class="ini jersey">${jersey(p, ...kit(p))}</span>${p.photo ? `<img src="${esc(p.photo)}" alt="${esc(p.name)}" onerror="this.remove()">` : ''}</div>
+  const jer = `<span class="ini jersey">${jersey(p, ...kit(p))}</span>`;
+  return `<div class="pcard" id="pcard"><div class="pfig" data-j="${esc(jer)}">${p.photo ? `<img src="${esc(p.photo)}" alt="${esc(p.name)}" decoding="sync" loading="eager" onerror="this.outerHTML=this.parentNode.dataset.j">` : jer}</div>
     <div class="pcap">${esc(roleLabel(p))}</div></div>`;
 }
 function abilities(p) {
@@ -113,7 +120,7 @@ function connect(first) {
     if (m.type === 'removed') { wasRemoved = true; store.set('ipl', null); toast('The host removed your team from this auction.'); setTimeout(() => location.reload(), 2500); }
     if (m.type === 'joined') { me = m.pid; store.set('ipl', { code: m.code, token: m.token }); }
     if (m.type === 'state' && m.build && BUILD !== '__BUILD__' && m.build !== BUILD) return location.reload();   // this tab has an old copy of the page
-    if (m.type === 'state') { S = m.state; if (S.phase === 'lobby') { selDraft = null; wishDraft = null; } lastRecv = Date.now(); render(); }
+    if (m.type === 'state') { S = m.state; preloadPhotos(); if (S.phase === 'lobby') { selDraft = null; wishDraft = null; } lastRecv = Date.now(); render(); }
   };
   ws.onclose = () => {
     if (wasRemoved || wasLeft) return;
@@ -188,7 +195,7 @@ const entryTeamName = () => (entry.fr === '' ? (document.getElementById('e_team'
 // ---------- render ----------
 function render() {
   $('#entry').hidden = true;
-  trackFeed();
+  trackFeed(); trackNotices();
   const mine = T(me);
   if (mine) setAcc(mine.color);
   const host = S.host_id === me;
@@ -433,6 +440,7 @@ function lineupState(t) {
 }
 
 const POS = ['Opener', 'Opener', 'One down', 'Middle order', 'Middle order', 'Middle order', 'Lower order', 'Lower order', 'Tail', 'Tail', 'Tail'];
+let qsArm = null, qsT = 0;
 function xcard(p, ctx, st, i, which) {
   const pop = p.id === lastMoved ? 'pop' : '', sub = `${esc(roleLabel(p))} · ${money(p.price)}`;
   const tag = p.overseas ? '<span class="tag os">OS</span>' : '';
@@ -442,6 +450,7 @@ function xcard(p, ctx, st, i, which) {
       <button class="xbtn" data-act="xrm" data-id="${p.id}" title="Move to bench" aria-label="Move to bench">✕</button>`;
   else if (ctx === 'bench') act = `<button class="xbtn imp wide" data-act="ximp" data-id="${p.id}" title="Impact player if you bat first" aria-label="Impact player if you bat first">⚡ Bat</button><button class="xbtn imp wide" data-act="ximp2" data-id="${p.id}" title="Impact player if you bowl first" aria-label="Impact player if you bowl first">⚡ Bowl</button>`;
   else act = `<button class="xbtn" data-act="ximprm" data-w="${which || 1}" data-id="${p.id}" title="Remove from the impact slot" aria-label="Remove from the impact slot">✕</button>`;
+  if (S.phase === 'auction') { const arm = qsArm === p.id, back = Math.floor(p.price / 2); act += `<button class="xbtn qs ${arm ? 'arm wide' : ''}" data-act="qsell" data-id="${p.id}" title="Quick sell: get ${money(back)} back and he returns to the auction" aria-label="Quick sell">${arm ? `Sell for ${money(back)}?` : '💰'}</button>`; }
   return `<div class="xc ${ctx} ${pop}" draggable="true" data-pid="${p.id}" ${ctx === 'bench' ? `data-act="xadd" data-id="${p.id}"` : ''}>
     ${ctx === 'xi' ? `<span class="xn">${i + 1}</span>` : `<span class="xico">${roleIcon(p)}</span>`}
     <div class="xm"><b>${esc(p.name)}${tag}</b><small>${ctx === 'xi' ? `<b class="xpos">${POS[i]}</b> ` + roleIcon(p) + ' ' : ''}${sub}</small></div>
@@ -560,7 +569,9 @@ function tradeHTML() {
     const incoming = t.to === me, act = t.status === 'pending' ? (incoming
       ? `<button class="btn ok sm" data-act="tacc" data-id="${t.id}">Accept</button><button class="btn sm" data-act="tcnt" data-id="${t.id}">Counter</button><button class="btn danger sm" data-act="trej" data-id="${t.id}">Reject</button>`
       : t.from === me ? `<button class="btn danger sm" data-act="tcan" data-id="${t.id}">Cancel offer</button>` : '') : '';
-    return `<div class="trade ${t.status === 'pending' && incoming ? 'inc' : ''}"><span class="st ${t.status}">${t.status}</span><span><b>${esc(t.from_team)}</b> gives ${names(t.give)} and gets ${names(t.get)} from <b>${esc(t.to_team)}</b>. Cash: ${cashTxt(t)}.</span><span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">${act}</span></div>`;
+    const log = t.log && t.log.length ? `<div class="tlog">${t.log.map((m) => `<p class="${m.from === me ? 'mine' : ''}"><b>${m.from === me ? 'You' : esc(m.team)}:</b> ${esc(m.text)}</p>`).join('')}</div>` : '';
+    const reply = t.status === 'pending' && incoming ? `<input type="text" class="rmsg" id="r_${t.id}" maxlength="200" placeholder="Reply message (optional), sent with Accept, Reject or Counter" autocomplete="off" value="${esc(val('r_' + t.id, ''))}">` : '';
+    return `<div class="trade ${t.status === 'pending' && incoming ? 'inc' : ''}"><span class="st ${t.status}">${t.status}</span><span><b>${esc(t.from_team)}</b> gives ${names(t.give)} and gets ${names(t.get)} from <b>${esc(t.to_team)}</b>. Cash: ${cashTxt(t)}.</span><span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">${act}</span>${log}${reply}</div>`;
   }).join('') || '<p class="sub">No trades yet.</p>';
   const to = T(val('t_to', others[0].id)) || others[0];
   const chips = (arr, set, act) => arr.map((p) => `<span class="chip ${set.has(p.id) ? 'on' : ''}" data-act="${act}" data-id="${p.id}">${esc(p.name)}${tags(p)}</span>`).join('') || '<span class="sub">No players yet</span>';
@@ -573,6 +584,7 @@ function tradeHTML() {
     <div class="row"><label class="f">Trade with<select id="t_to" ${cnt ? 'disabled' : ''}>${others.map((t) => `<option value="${t.id}" ${t.id === to.id ? 'selected' : ''}>${esc(t.team_name)}</option>`).join('')}</select></label></div>
     <p class="sub" style="margin:14px 0 8px">You give</p><div class="chips">${chips(mine.squad, tdraft.give, 'tg')}</div>
     <p class="sub" style="margin:14px 0 8px">You get from ${esc(to.team_name)}</p><div class="chips">${chips(to.squad, tdraft.get, 'tw')}</div>
+    <label class="f" style="margin-top:14px">Message to ${esc((cnt ? T(cnt.from) : to).team_name)} (optional)<input type="text" id="t_msg" maxlength="200" placeholder="e.g. Hardik suits your side more than mine. Fair deal?" autocomplete="off" value="${esc(val('t_msg', ''))}"></label>
     <div class="row" style="margin-top:16px;align-items:flex-end"><label class="f fit">Cash<select id="t_dir"><option value="pay" ${dir === 'pay' ? 'selected' : ''}>I pay</option><option value="recv" ${dir === 'recv' ? 'selected' : ''}>I receive</option></select></label>
       <label class="f fit">Amount in Cr<input type="number" min="0" step="0.25" id="t_cash" value="${esc(val('t_cash', '0'))}"></label>
       <button class="btn pri fit" data-act="${cnt ? 'tsendcnt' : 'propose'}">${cnt ? 'Send counter offer' : 'Send trade offer'}</button>${cnt ? '<button class="btn fit" data-act="tcntx">Cancel counter</button>' : ''}</div></div>`;
@@ -599,6 +611,21 @@ setInterval(tickTimers, 200);
 
 // ---------- live activity feed (built from state changes) ----------
 function pushFeed(color, html) { feed.unshift({ id: ++feedSeq, color, html }); if (feed.length > 40) feed.pop(); }
+let qSeen = null, tSeen = null;
+function trackNotices() {                        // toasts for quick sells and trade messages from other teams
+  if (!S) return;
+  const ql = S.quick_log || [], top = ql.length ? ql[ql.length - 1].seq : 0;
+  if (qSeen === null) qSeen = top;
+  else for (const q of ql) if (q.seq > qSeen) { qSeen = q.seq; if (q.team_id !== me) { const t = T(q.team_id); pushFeed(t ? accentOf(t.color) : '#8b90a0', `<b>${esc(q.team)}</b> quick-sold <b>${esc(q.player)}</b>, he is back in the auction`); toast(`${q.team} quick-sold ${q.player}. He returns to the auction.`); } }
+  const cur = {}; for (const t of S.trades || []) cur[t.id] = t.status + '|' + (t.log ? t.log.length : 0);
+  if (tSeen !== null) for (const t of S.trades || []) {
+    const was = tSeen[t.id], now2 = cur[t.id], last = t.log && t.log.length ? t.log[t.log.length - 1] : null, said = last && last.from !== me ? ` "${last.text}"` : '';
+    if (was === now2) continue;
+    if (was === undefined && t.status === 'pending' && t.to === me) toast(`New trade offer from ${t.from_team}.${said}`);
+    else if (was !== undefined && t.from === me && t.status !== 'pending') toast(`${t.to_team} ${t.status} your trade.${said}`);
+  }
+  tSeen = cur;
+}
 function trackFeed() {
   if (!S || S.phase !== 'auction') return;
   const c = S.current, nm = (t) => `<b>${esc(t.team_name)}</b>`;
@@ -1264,6 +1291,10 @@ document.addEventListener('click', (e) => {
     case 'xdn': return lineupShift(id, 1);
     case 'xadd': return lineupMove(id, 'xi');
     case 'xslot': pickSlot = pickSlot === +el.dataset.slot ? null : +el.dataset.slot; return render();
+    case 'qsell': {
+      if (qsArm !== id) { qsArm = id; clearTimeout(qsT); qsT = setTimeout(() => { qsArm = null; if (S) render(); }, 4000); return render(); }
+      qsArm = null; clearTimeout(qsT); return send({ action: 'quick_sell', player: id });
+    }
     case 'xrm': return lineupMove(id, 'bench');
     case 'ximp': return lineupMove(id, 'imp');
     case 'ximp2': return lineupMove(id, 'imp2');
@@ -1276,17 +1307,17 @@ document.addEventListener('click', (e) => {
     case 'tg': toggle(tdraft.give, id); return render();
     case 'tw': toggle(tdraft.get, id); return render();
     case 'propose':
-      send({ action: 'propose_trade', to: el$('t_to').value, give: [...tdraft.give], get: [...tdraft.get], cash: tradeCash() });
-      tdraft = { give: new Set(), get: new Set() }; draft.t_cash = '0'; return setTimeout(render, 50);
+      send({ action: 'propose_trade', to: el$('t_to').value, give: [...tdraft.give], get: [...tdraft.get], cash: tradeCash(), message: el$('t_msg').value });
+      tdraft = { give: new Set(), get: new Set() }; draft.t_cash = '0'; draft.t_msg = ''; return setTimeout(render, 50);
     case 'tcnt': {
       const tr = S.trades.find((x) => x.id === id); if (!tr) return;
       counterOf = id; draft.t_to = tr.from; tdraft = { give: new Set(tr.get.map((p) => p.id)), get: new Set(tr.give.map((p) => p.id)) };
-      draft.t_dir = tr.cash > 0 ? 'recv' : 'pay'; draft.t_cash = String(Math.abs(tr.cash) / 100); render();
+      draft.t_dir = tr.cash > 0 ? 'recv' : 'pay'; draft.t_cash = String(Math.abs(tr.cash) / 100); draft.t_msg = val('r_' + id, ''); render();
       const tp = document.getElementById('tradepanel'); return tp && tp.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
     case 'tsendcnt':
-      send({ action: 'counter_trade', trade_id: counterOf, give: [...tdraft.give], get: [...tdraft.get], cash: tradeCash() });
-      counterOf = null; tdraft = { give: new Set(), get: new Set() }; draft.t_cash = '0'; draft.t_dir = 'pay'; return setTimeout(render, 50);
+      send({ action: 'counter_trade', trade_id: counterOf, give: [...tdraft.give], get: [...tdraft.get], cash: tradeCash(), message: el$('t_msg').value });
+      counterOf = null; tdraft = { give: new Set(), get: new Set() }; draft.t_cash = '0'; draft.t_dir = 'pay'; draft.t_msg = ''; return setTimeout(render, 50);
     case 'tcntx': counterOf = null; tdraft = { give: new Set(), get: new Set() }; draft.t_cash = '0'; return render();
     case 'rmteam': {
       const tid = el.dataset.tid;
@@ -1295,8 +1326,7 @@ document.addEventListener('click', (e) => {
     }
     case 'tgo': { const tp = document.getElementById('tradepanel'); return tp && tp.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     case 'xsaveteam': xiSaving = true; return send({ action: 'save_team' });
-    case 'tacc': return send({ action: 'respond_trade', trade_id: id, accept: true });
-    case 'trej': return send({ action: 'respond_trade', trade_id: id, accept: false });
+    case 'tacc': case 'trej': { const rm = document.getElementById('r_' + id); draft['r_' + id] = ''; return send({ action: 'respond_trade', trade_id: id, accept: act === 'tacc', message: rm ? rm.value : '' }); }
     case 'tcan': return send({ action: 'cancel_trade', trade_id: id });
   }
 });

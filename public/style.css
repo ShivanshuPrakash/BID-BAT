@@ -797,3 +797,12 @@ body.hot:after{content:"";position:fixed;inset:0;z-index:2;pointer-events:none;b
 .tpgo{min-width:260px;flex:1;white-space:nowrap;transition:background .6s,color .3s}
 @media(max-width:600px){.land{--tw:170px;--lg:150px}.tpmark{top:34%}}
 @media(prefers-reduced-motion:reduce){.land,.tptrack,.tpitem{transition:none}.landbg i,.tpitem.on .tplogo{animation:none}}
+
+.lot.live .pcard{animation:none!important}
+
+/* ---- quick sell and trade messages ---- */
+.xbtn.qs{opacity:.75}.xbtn.qs:hover{opacity:1}.xbtn.qs.arm{background:#b8261f;color:#fff;border-color:#ff6b61;opacity:1;white-space:nowrap}
+.trade{flex-wrap:wrap}
+.tlog{flex-basis:100%;display:flex;flex-direction:column;gap:4px;margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);font-size:13px}
+.tlog p{margin:0}.tlog p.mine{color:var(--mut)}
+.rmsg{flex-basis:100%;margin-top:6px}

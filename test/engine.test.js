@@ -290,3 +290,42 @@ test('head to head: same answer both ways, win chances add up, stronger side fav
   assert.ok(x.sim.a_win > 55, 'the star XI is favoured');
   assert.equal(x.rows.length, 10);
 });
+
+test('quick sell: half back, player returns to the pool, seller cannot buy him back, XI cleaned', () => {
+  const r = mk(3, { squad_size: 12 }); const [a, b] = [...r.teams.keys()];
+  const pant = pidOf('Rishabh Pant'), kohli = pidOf('Virat Kohli'), rest = [1, 2, 3, 4].filter((i) => i !== pant && i !== kohli);
+  start(r, [pant, kohli, ...rest]);
+  const A = r.teams.get(a); A.squad.set(pant, 400); A.purse -= 400; A.xi = [pant]; A.captain = pant; A.saved = true;
+  throws(() => r.quickSell(b, pant, 0), /not in your squad/);
+  const before = r.queue.length, out = r.quickSell(a, pant, 0);
+  assert.equal(out.refund, 200); assert.equal(A.purse, 1000 - 400 + 200);
+  assert.ok(!A.squad.has(pant)); assert.deepEqual(A.xi, []); assert.equal(A.captain, null); assert.equal(A.saved, false);
+  assert.equal(r.queue.length, before + 1); assert.ok(r.queue.includes(pant));
+  // when he comes back, the seller cannot bid but others can
+  r.queue = [pant]; r.nextPlayer(5);
+  throws(() => r.placeBid(a, 6), /buy him back/);
+  r.placeBid(b, 6); assert.equal(r.holder, b);
+  assert.equal(r.view(a, 6).quick_log.at(-1).refund, 200);
+  r.phase = 'finished'; throws(() => r.quickSell(a, 5, 7), /auction is running/);
+});
+
+test('quick sell after all pools are done goes to the unsold list for the re-auction', () => {
+  const r = mk(); const [a] = [...r.teams.keys()]; start(r, [1]);
+  r.teams.get(a).squad.set(5, 100); r.queue = []; r.current = null; r.step = 'pools_done';
+  r.quickSell(a, 5, 1); assert.ok(r.unsold.includes(5)); assert.equal(r.teams.get(a).squad.has(5), false);
+});
+
+test('trade messages: kept in a log, optional, trimmed, carried through counters and replies', () => {
+  const r = mk(); const [a, b] = [...r.teams.keys()]; start(r, [1, 2, 3]);
+  sold(r, a, ['Rishabh Pant']); sold(r, b, ['Virat Kohli']);
+  const t1 = r.proposeTrade(a, b, [pidOf('Rishabh Pant')], [pidOf('Virat Kohli')], 0, '  Fair deal?\n ' + 'x'.repeat(300));
+  assert.equal(t1.log.length, 1); assert.equal(t1.log[0].text.length, 200); assert.ok(!t1.log[0].text.includes('\n'));
+  const t2 = r.counterTrade(b, t1.id, [pidOf('Virat Kohli')], [pidOf('Rishabh Pant')], 0, 'No, add cash');
+  assert.deepEqual(t2.log.map((m) => m.from), [a, b]);
+  r.respondTrade(a, t2.id, false, 'Too greedy');
+  assert.equal(t2.status, 'rejected'); assert.equal(t2.log.at(-1).text, 'Too greedy');
+  const t3 = r.proposeTrade(a, b, [pidOf('Rishabh Pant')], [], 0);          // no message at all is fine
+  assert.deepEqual(t3.log, []); r.respondTrade(b, t3.id, true, 'Thanks');
+  assert.equal(t3.status, 'accepted'); assert.equal(t3.log.length, 1);
+  assert.equal(r.view(a, 0).trades.find((x) => x.id === t3.id).log[0].team, r.teams.get(b).teamName);
+});

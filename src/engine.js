@@ -44,6 +44,7 @@ function photoOf(p) {
 }
 
 class GameError extends Error {}
+const cleanMsg = (m) => String(m ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
 const fail = (m) => { throw new GameError(m); };
 const hex = (n) => crypto.randomBytes(n).toString('hex');
 const roomCode = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += a[crypto.randomInt(a.length)]; return s; };
@@ -77,6 +78,7 @@ class Room {
     this.step = 'idle'; // idle | bidding | result | pools_done
     this.result = null; this.nextAt = 0;
     this.trades = new Map(); this.tradeSeq = 0;
+    this.quickLog = []; this.quickSeq = 0; this.barred = new Set();   // quick sells, and who may not buy a player back
     this.hostId = this.addTeam(hostName, teamName, color).pid;
   }
 
@@ -186,7 +188,8 @@ class Room {
   canBidEver(t, player) {
     return t.squad.size < this.settings.squad_size
       && !(player.overseas && t.overseasCount() >= this.settings.max_overseas)
-      && t.purse >= this.settings.base_price;
+      && t.purse >= this.settings.base_price
+      && !this.barred.has(`${t.pid}|${player.name}`);
   }
   eligible(player) { return [...this.teams.values()].filter((t) => !t.removed && this.canBidEver(t, player)).map((t) => t.pid); }
   allFull() { return [...this.teams.values()].filter((t) => !t.removed).every((t) => t.squad.size >= this.settings.squad_size); }
@@ -207,6 +210,7 @@ class Room {
   checkBidder(t, player, amount) {
     if (t.squad.size >= this.settings.squad_size) fail('Your squad is full');
     if (player.overseas && t.overseasCount() >= this.settings.max_overseas) fail('Overseas limit reached');
+    if (this.barred.has(`${t.pid}|${player.name}`)) fail('You quick-sold this player, so you cannot buy him back');
     if (amount > t.purse) fail('Not enough purse for this bid');
   }
   /** increment = one of the preset steps; amount = a custom total in lakh. A custom jump above BIG_JUMP triggers the big-bid alert and a short lock. */
@@ -344,23 +348,25 @@ class Room {
   }
 
   // ---- trading ----
-  proposeTrade(pid, toPid, give, get, cash = 0) {
+  proposeTrade(pid, toPid, give, get, cash = 0, message = '') {
     if (!['auction', 'finished'].includes(this.phase)) fail('Trading opens once the auction starts');
     if (!this.teams.has(toPid) || toPid === pid) fail('Pick another team to trade with');
     if (this.teams.get(toPid).removed || this.teams.get(pid).removed) fail('A removed team cannot trade');
     if (!give.length && !get.length && !cash) fail('Empty trade');
-    const tr = { id: ++this.tradeSeq, frm: pid, to: toPid, give: [...give], get: [...get], cash: Math.trunc(cash), status: 'pending' };
+    const tr = { id: ++this.tradeSeq, frm: pid, to: toPid, give: [...give], get: [...get], cash: Math.trunc(cash), status: 'pending', log: [] };
+    const msg = cleanMsg(message); if (msg) tr.log.push({ from: pid, text: msg });
     this.checkTrade(tr);
     this.trades.set(tr.id, tr);
     return tr;
   }
   // the other team answers with its own terms: the original offer is closed and a new one goes back
-  counterTrade(pid, id, give, get, cash = 0) {
+  counterTrade(pid, id, give, get, cash = 0, message = '') {
     const old = this.trades.get(id);
     if (!old || old.status !== 'pending') fail('Trade is no longer pending');
     if (pid !== old.to) fail('Only the other team can counter this trade');
     if (!give.length && !get.length && !cash) fail('Empty trade');
-    const tr = { id: this.tradeSeq + 1, frm: pid, to: old.frm, give: [...give], get: [...get], cash: Math.trunc(cash), status: 'pending' };
+    const tr = { id: this.tradeSeq + 1, frm: pid, to: old.frm, give: [...give], get: [...get], cash: Math.trunc(cash), status: 'pending', log: [...(old.log || [])] };
+    const msg = cleanMsg(message); if (msg) tr.log.push({ from: pid, text: msg });
     this.checkTrade(tr);
     old.status = 'countered'; this.tradeSeq++; this.trades.set(tr.id, tr);
     return tr;
@@ -379,12 +385,14 @@ class Room {
     if (a.purse - tr.cash < 0) fail(`${a.teamName} has insufficient purse`);
     if (b.purse + tr.cash < 0) fail(`${b.teamName} has insufficient purse`);
   }
-  respondTrade(pid, id, accept) {
+  respondTrade(pid, id, accept, message = '') {
     const tr = this.trades.get(id);
     if (!tr || tr.status !== 'pending') fail('Trade is no longer pending');
     if (pid !== tr.to) fail('Only the other team can respond to this trade');
-    if (!accept) { tr.status = 'rejected'; return tr; }
+    const msg = cleanMsg(message);
+    if (!accept) { tr.status = 'rejected'; if (msg) tr.log.push({ from: pid, text: msg }); return tr; }
     this.checkTrade(tr);
+    if (msg) tr.log.push({ from: pid, text: msg });
     const a = this.teams.get(tr.frm), b = this.teams.get(tr.to);
     for (const i of tr.give) { b.squad.set(i, a.squad.get(i)); a.squad.delete(i); }
     for (const i of tr.get) { a.squad.set(i, b.squad.get(i)); b.squad.delete(i); }
@@ -400,6 +408,28 @@ class Room {
     tr.status = 'accepted';
     for (const o of this.trades.values()) if (o !== tr && o.status === 'pending') { try { this.checkTrade(o); } catch (e) { if (e instanceof GameError) o.status = 'cancelled'; else throw e; } }
     return tr;
+  }
+  /** Sell a player straight back: you get half of what you paid, and he returns to the auction for anyone (but you) to buy. */
+  quickSell(pid, playerId, now) {
+    if (this.phase !== 'auction') fail('Quick sell works while the auction is running');
+    const t = this.teams.get(pid);
+    if (!t || t.removed) fail('You are not in this auction');
+    const id = Number(playerId);
+    if (!t.squad.has(id)) fail('That player is not in your squad');
+    const paid = t.squad.get(id), refund = Math.floor(paid / 2), p = P(id);
+    t.squad.delete(id); t.purse += refund;
+    t.xi = t.xi.filter((i) => t.squad.has(i));
+    for (const k of ['impact', 'impact_bowl', 'captain', 'keeper']) if (t[k] != null && !t.squad.has(t[k])) t[k] = null;
+    t.saved = false;
+    const sale = [...this.soldLog].reverse().find((x) => x.player === id && !x.returned); if (sale) sale.returned = true;
+    this.barred.add(`${t.pid}|${p.name}`);
+    for (const tr of this.trades.values()) if (tr.status === 'pending') { try { this.checkTrade(tr); } catch (e) { if (e instanceof GameError) tr.status = 'cancelled'; else throw e; } }
+    if (this.step === 'pools_done') this.unsold.push(id);                         // the host can bring him back with Re-auction
+    else if (this.mixed || this.settings.mix) this.queue.splice(Math.floor(Math.random() * (this.queue.length + 1)), 0, id);
+    else { let at = -1; this.queue.forEach((q, n) => { if (P(q).type === p.type) at = n; }); this.queue.splice(at < 0 ? this.queue.length : at + 1, 0, id); }
+    this.quickLog.push({ seq: ++this.quickSeq, team: t.teamName, team_id: t.pid, player: id, paid, refund });
+    if (this.quickLog.length > 20) this.quickLog.shift();
+    return { player: id, paid, refund };
   }
   cancelTrade(pid, id) {
     const tr = this.trades.get(id);
@@ -440,12 +470,13 @@ class Room {
     const wishStatus = (i) => {
       if (this.phase === 'lobby' || this.phase === 'selection') return { status: 'pending' };
       if (i === this.current) return { status: 'live' };
-      const sale = [...this.soldLog].reverse().find((x) => x.player === i);
+      const sale = [...this.soldLog].reverse().find((x) => x.player === i && !x.returned);
       if (sale) return { status: 'sold', team: sale.team, team_id: sale.team_id, price: sale.price };
       return { status: this.queue.includes(i) ? 'upcoming' : 'unsold' };
     };
     const tv = (t) => ({ id: t.id, from: t.frm, to: t.to, from_team: this.teams.get(t.frm).teamName, to_team: this.teams.get(t.to).teamName,
-      give: t.give.map((i) => ({ id: i, name: P(i).name })), get: t.get.map((i) => ({ id: i, name: P(i).name })), cash: t.cash, status: t.status });
+      give: t.give.map((i) => ({ id: i, name: P(i).name })), get: t.get.map((i) => ({ id: i, name: P(i).name })), cash: t.cash, status: t.status,
+      log: (t.log || []).map((m) => ({ from: m.from, team: this.teams.get(m.from).teamName, text: m.text })) });
     const live = teams.filter((t) => !t.removed);
     const allSaved = this.phase === 'finished' && live.length > 0 && live.every((t) => t.saved);
     let ranking = null;
@@ -466,6 +497,7 @@ class Room {
       my_wishlist: me ? [...me.wishlist].sort((a, b) => a - b).map((i) => ({ ...pl(i), ...wishStatus(i) })) : [],
       trades: [...this.trades.values()].filter((t) => t.frm === viewer || t.to === viewer).map(tv),
       players: this.phase === 'selection' ? [...PLAYERS.keys()].map(pl) : [],
+      quick_log: this.quickLog.slice(-10).map((q) => ({ seq: q.seq, team: q.team, team_id: q.team_id, player: P(q.player).name, paid: q.paid, refund: q.refund })),
       sold_log: this.soldLog.slice(-30).map((s) => ({ ...s, player: pl(s.player) })),
     };
   }

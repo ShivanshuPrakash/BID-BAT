@@ -32,7 +32,7 @@ const server = http.createServer((req, res) => {
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
     if (file.endsWith('app.js')) buf = Buffer.from(buf.toString('utf8').replace('__BUILD__', BUILD));
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|css|json)$/.test(file) ? 'no-store' : 'public, max-age=30' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|css|json)$/.test(file) ? 'no-store' : /\.(jpe?g|png|webp)$/.test(file) ? 'public, max-age=600' : 'public, max-age=30' });
     res.end(buf);
   });
 });
@@ -63,15 +63,16 @@ function handle(room, pid, m, ws) {
     case 'end_auction': return room.endAuction(pid);
     case 'set_xi': return room.setXI(pid, ints(m.xi), m.impact == null ? null : Number(m.impact),
       m.captain == null ? null : Number(m.captain), m.keeper == null ? null : Number(m.keeper), m.impact_bowl == null ? null : Number(m.impact_bowl));
-    case 'propose_trade': return room.proposeTrade(pid, String(m.to), ints(m.give), ints(m.get), Number(m.cash) || 0);
+    case 'propose_trade': return room.proposeTrade(pid, String(m.to), ints(m.give), ints(m.get), Number(m.cash) || 0, m.message);
     case 'remove_team': {
       room.removeTeam(pid, String(m.team), t);
       const w = socks.get(room.code)?.get(String(m.team)); if (w) { send(w, { type: 'removed' }); socks.get(room.code).delete(String(m.team)); w.close(); }
       return;
     }
     case 'save_team': return room.saveTeam(pid);
-    case 'counter_trade': return room.counterTrade(pid, Number(m.trade_id), ints(m.give), ints(m.get), Number(m.cash) || 0);
-    case 'respond_trade': return room.respondTrade(pid, Number(m.trade_id), !!m.accept);
+    case 'counter_trade': return room.counterTrade(pid, Number(m.trade_id), ints(m.give), ints(m.get), Number(m.cash) || 0, m.message);
+    case 'respond_trade': return room.respondTrade(pid, Number(m.trade_id), !!m.accept, m.message);
+    case 'quick_sell': return room.quickSell(pid, Number(m.player), t);
     case 'cancel_trade': return room.cancelTrade(pid, Number(m.trade_id));
     case 'h2h': return send(ws, { type: 'h2h', result: room.headToHead(String(m.a), String(m.b), m.n) });
     case 'ping': return;

@@ -181,3 +181,15 @@ Selection list view: tapping Legendary or Elite ticks the group and shows just t
 Everything is on one page: a carousel of team logos (‹ › arrows, tap a side logo, keyboard arrows, or swipe), then your name, the room code if you join, and one button. The whole screen background changes with the team. The last card is **Custom team**: type a team name and pick your flag colour, and the auction theme follows it. The arrows and the button never move, because the logo area has a fixed size. If someone in the room already has your team you get a message and can pick another.
 
 Client only (`entryHTML`, `tpApply` in `public/app.js`, `.land*` in `style.css`); the server protocol is unchanged.
+
+## Player photos appear instantly
+
+All card photos and sold posters are loaded in the background as soon as the player list arrives, so a card shows its photo the moment the player comes up (no jersey first, no slow fade-in). The jersey is only used for players without a photo or if a photo file is missing. The gentle floating of the player card was removed. Photos are cached by the browser for 10 minutes.
+
+## Quick sell
+
+During the auction every squad card (XI, bench and impact slots) has a 💰 button. Tap it, then tap again ("Sell for ₹X?") to confirm. You get half of what you paid back, the player leaves your XI, bench or impact slot, and he goes back into the auction (at the end of his own pool, or into the unsold list if all pools are finished, where the host can re-auction him). The team that sold him cannot buy him back. Everyone else sees a notice. Not available once the auction has ended (trades still are).
+
+## Trade messages
+
+Every offer, counter, accept and reject can carry an optional short message (up to 200 characters). Each trade shows its message log, and a toast tells you when an offer arrives or when your offer is answered, with the other side's message.
