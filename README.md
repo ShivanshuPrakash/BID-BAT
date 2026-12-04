@@ -159,3 +159,9 @@ Legend animation `boss` (pink spotlights, three big hits, camera flashes, confet
 ## Smoother animations
 
 Legend animations draw on smaller canvases (about one million pixels), reuse cached glow images, and no longer use film grain, full-screen blends, animated blur or shadow blur. The animation also watches its own speed: on a slow computer it quietly drops the smoke, fire, flashes and shake, and keeps that setting for the next animations. The background dust pauses while a legend plays.
+
+## Kohli: predator eyes, and the Elite players button
+
+The cartoon lion is gone. At the roar, two huge glowing slit-pupil eyes open in the dark on both sides of the throne and flare with each roar (the roar sound is unchanged).
+
+In player selection there is a **★ Add elite players** button. Elite players are everyone who has a photo card or a sold animation. One tap ticks them all, and a second tap removes them again. It is built from the photos in `public/photos` and the table in `public/legends.js`, so new photos and animations join automatically.

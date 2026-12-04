@@ -696,12 +696,6 @@ body.hot:after{content:"";position:fixed;inset:0;z-index:2;pointer-events:none;b
 .lg-thala .lgttl b{font-size:clamp(28px,5.6vw,70px)}
 .lg-hitman .lgph{border-color:#2f7bff}.lg-thala .lgph{border-color:#f5c518}
 /* the lion that roars behind the King */
-.lglion{position:absolute;left:50%;top:45%;width:min(112vh,118vw);height:min(112vh,118vw);transform:translate(-50%,-50%);opacity:0;mix-blend-mode:screen;z-index:3;pointer-events:none;filter:drop-shadow(0 0 40px #f5c542);animation:lglion 9.4s ease-out 2.2s forwards}
-@keyframes lglion{0%{opacity:0;transform:translate(-50%,-50%) scale(.82)}12%{opacity:.26;transform:translate(-50%,-50%) scale(.95)}13.2%{opacity:.8;transform:translate(-50%,-50%) scale(1.2)}19%{opacity:.24;transform:translate(-50%,-50%) scale(1.06)}38%{opacity:.16;transform:translate(-50%,-50%) scale(1.02)}41%{opacity:.5;transform:translate(-50%,-50%) scale(1.14)}48%{opacity:.2;transform:translate(-50%,-50%) scale(1.04)}90%{opacity:.14}100%{opacity:0}}
-.lgjaw{transform-box:fill-box;animation:lgjaw 9.4s ease-out 2.2s forwards}
-@keyframes lgjaw{0%,11%{transform:translateY(0)}13.2%{transform:translateY(40px)}22%{transform:translateY(34px)}28%{transform:translateY(0)}38%{transform:translateY(0)}41%{transform:translateY(34px)}46%,100%{transform:translateY(0)}}
-.lgeye{animation:lgeye 9.4s ease-out 2.2s forwards;filter:drop-shadow(0 0 10px #fff)}
-@keyframes lgeye{0%,11%{fill:#7a5a1a}13%{fill:#fff}30%{fill:#ffd24a}100%{fill:#ffd24a}}
 
 /* head to head */
 .h2open{margin:6px 0 12px}
@@ -756,3 +750,12 @@ body.hot:after{content:"";position:fixed;inset:0;z-index:2;pointer-events:none;b
 .lg-boss .lgbg{background:radial-gradient(80% 65% at 50% 70%,#4a0a34,#0a0210 78%)}
 .lg-boss .lgph{border-color:#ff2f9a}
 .lgnum.boss{font-size:min(46vh,34vw);-webkit-text-stroke:4px #ff2f9a;letter-spacing:.04em;top:50%;animation:lgnum 2.6s ease-out 1.5s forwards}
+
+.lgeyes{position:absolute;inset:0;z-index:3;pointer-events:none}
+.lgeye3{position:absolute;top:33%;width:30vw;max-width:520px;opacity:0;transform-origin:50% 60%;animation:lgey 9.4s ease-out 2.2s forwards}
+.lgeye3.l{left:1vw;transform:rotate(8deg)}
+.lgeye3.r{right:1vw;transform:scaleX(-1) rotate(8deg);animation-name:lgeyr}
+@keyframes lgey{0%,10%{opacity:0;transform:rotate(8deg) scaleY(.04)}13%{opacity:.95;transform:rotate(8deg) scaleY(1.15)}18%{opacity:.8;transform:rotate(8deg) scaleY(1)}38%{opacity:.7}41%{opacity:1;transform:rotate(8deg) scaleY(1.12)}48%{opacity:.75;transform:rotate(8deg) scaleY(1)}88%{opacity:.7}100%{opacity:0;transform:rotate(8deg) scaleY(.1)}}
+@keyframes lgeyr{0%,10%{opacity:0;transform:scaleX(-1) rotate(8deg) scaleY(.04)}13%{opacity:.95;transform:scaleX(-1) rotate(8deg) scaleY(1.15)}18%{opacity:.8;transform:scaleX(-1) rotate(8deg) scaleY(1)}38%{opacity:.7}41%{opacity:1;transform:scaleX(-1) rotate(8deg) scaleY(1.12)}48%{opacity:.75;transform:scaleX(-1) rotate(8deg) scaleY(1)}88%{opacity:.7}100%{opacity:0;transform:scaleX(-1) rotate(8deg) scaleY(.1)}}
+.pc.elite-on{outline:0}
+.btn.elite{border-color:#f5c542}

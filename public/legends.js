@@ -275,19 +275,13 @@
   // ---------- extra HTML per theme ----------
   const CROWN = '<svg viewBox="0 0 120 80" class="lgcrown"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2b0"/><stop offset="1" stop-color="#c8901a"/></linearGradient></defs><path d="M8 70 L2 20 L36 44 L60 6 L84 44 L118 20 L112 70 Z" fill="url(#cg)" stroke="#7a5410" stroke-width="3" stroke-linejoin="round"/><circle cx="2" cy="20" r="6" fill="#fff2b0"/><circle cx="60" cy="6" r="7" fill="#fff2b0"/><circle cx="118" cy="20" r="6" fill="#fff2b0"/><rect x="8" y="62" width="104" height="12" rx="3" fill="#a56d12"/></svg>';
 
-  // stylised lion head (the Kohli roar): a spiky mane, glowing eyes, a jaw that drops when it roars
-  const LION = (() => {
-    let mane = ''; const n = 30; for (let i = 0; i < n; i++) { const a0 = (i / n) * TAU, a1 = ((i + 0.5) / n) * TAU, a2 = ((i + 1) / n) * TAU, ro = 190 + (i % 3) * 8; const pt = (a, r) => `${(200 + Math.cos(a) * r).toFixed(1)},${(200 + Math.sin(a) * r * 1.02).toFixed(1)}`; mane += `<polygon points="${pt(a0, 120)} ${pt(a1, ro)} ${pt(a2, 120)}"/>`; }
-    return `<svg class="lglion" viewBox="0 0 400 400" aria-hidden="true"><defs><linearGradient id="lm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2b0"/><stop offset=".5" stop-color="#f5c542"/><stop offset="1" stop-color="#a8500f"/></linearGradient></defs>
-      <g fill="url(#lm)" stroke="#2a1604" stroke-width="2" stroke-linejoin="round">${mane}</g>
-      <circle cx="122" cy="118" r="24" fill="#c98a1e" stroke="#2a1604" stroke-width="3"/><circle cx="278" cy="118" r="24" fill="#c98a1e" stroke="#2a1604" stroke-width="3"/>
-      <path d="M200 95 C262 95 300 150 296 215 C292 275 250 318 200 322 C150 318 108 275 104 215 C100 150 138 95 200 95Z" fill="#d89a2a" stroke="#2a1604" stroke-width="4"/>
-      <path d="M200 100 L200 170" stroke="#2a1604" stroke-width="3" opacity=".5"/>
-      <polygon class="lgeye" points="132,170 190,190 134,204" fill="#fff4c0"/><polygon class="lgeye" points="268,170 210,190 266,204" fill="#fff4c0"/>
-      <polygon points="168,222 232,222 200,256" fill="#2a1604"/>
-      <path d="M200 256 L200 272 M200 272 C185 292 160 288 150 272 M200 272 C215 292 240 288 250 272" stroke="#2a1604" stroke-width="4" fill="none" stroke-linecap="round"/>
-      <g class="lgjaw"><path d="M150 276 C160 300 240 300 250 276 L238 334 C222 350 178 350 162 334Z" fill="#7a1a10" stroke="#2a1604" stroke-width="4"/><polygon points="172,290 182,290 177,312" fill="#fff"/><polygon points="218,290 228,290 223,312" fill="#fff"/></g>
-      <g fill="#fff" stroke="#2a1604" stroke-width="2"><polygon points="164,272 178,272 171,302"/><polygon points="222,272 236,272 229,302"/></g></svg>`;
+  // two huge predator eyes looming out of the dark on either side of the throne (they open slowly, then flare with each roar)
+  const EYES = (() => {
+    const one = (cls) => `<svg class="lgeye3 ${cls}" viewBox="0 0 300 140" aria-hidden="true"><defs><radialGradient id="ey${cls}" cx=".5" cy=".5" r=".6"><stop offset="0" stop-color="#fff6c8"/><stop offset=".35" stop-color="#ffb81f"/><stop offset=".75" stop-color="#d4340a"/><stop offset="1" stop-color="#5a0a05"/></radialGradient></defs>
+      <path d="M4 96 C60 18 210 6 296 44 C250 118 90 142 4 96Z" fill="url(#ey${cls})"/>
+      <ellipse cx="170" cy="76" rx="11" ry="50" fill="#050000" transform="rotate(14 170 76)"/>
+      <path d="M0 96 C60 14 214 0 300 36 L300 -10 L0 -10Z" fill="#000" opacity=".6"/></svg>`;
+    return `<div class="lgeyes">${one('l')}${one('r')}</div>`;
   })();
   const EXTRA = {
     clutch: () => '<div class="lgsb"><span>Need <b>6</b> runs</span><span><b>1</b> ball left</span><span class="blk">Last over</span></div>',
@@ -296,7 +290,7 @@
     hitman: () => '<div class="lgnum hm">45</div>',
     boss: () => '<div class="lgnum boss">BOSS</div>',
     thala: () => '<div class="lgtamil">தல</div>',
-    king: () => LION + '<div class="lgnum">18</div>' + CROWN.replace('lgcrown', 'lgcrown kc') + '<div class="lgpillar"></div>',
+    king: () => EYES + '<div class="lgnum">18</div>' + CROWN.replace('lgcrown', 'lgcrown kc') + '<div class="lgpillar"></div>',
     panch: () => '<div class="lgplate"><i></i><i></i><b>Sarpanch<br>Sahab</b><u><s></s><s></s><s></s></u></div>',
     hazel: () => '',
     divine: () => '<div class="lghalo"></div>',
