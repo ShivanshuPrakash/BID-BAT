@@ -176,10 +176,8 @@ More elite photos: Jofra Archer, Noor Ahmed, Marcus Stoinis, Yuzvendra Chahal, M
 
 Selection list view: tapping Legendary or Elite ticks the group and shows just those players below, so single players can be unticked or ticked again. Chips under the search bar switch the view: All players, Legendary, Elite, Legendary + Elite. Legendary names carry a crown and elite names a star.
 
-## New start flow
+## Start page (one screen)
 
-1. First page: your name (and the room code if you are joining), then **Next: choose your team**.
-2. Team picker: a big logo with ‹ › arrows (also the keyboard arrows, or a swipe on a phone). The background colours change with each team. The last card is **Custom team**: type a team name and pick your flag colour, and the auction theme follows it.
-3. **Create room as …** or **Join room as …** finishes it. If someone in the room already has that team, you stay on the picker with a message and can choose another.
+Everything is on one page: a carousel of team logos (‹ › arrows, tap a side logo, keyboard arrows, or swipe), then your name, the room code if you join, and one button. The whole screen background changes with the team. The last card is **Custom team**: type a team name and pick your flag colour, and the auction theme follows it. The arrows and the button never move, because the logo area has a fixed size. If someone in the room already has your team you get a message and can pick another.
 
-Client only (`entryHTML`, `tpApply` in `public/app.js`); the server protocol is unchanged.
+Client only (`entryHTML`, `tpApply` in `public/app.js`, `.land*` in `style.css`); the server protocol is unchanged.
