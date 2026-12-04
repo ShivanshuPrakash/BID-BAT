@@ -196,6 +196,7 @@ const entryTeamName = () => (entry.fr === '' ? (document.getElementById('e_team'
 function render() {
   $('#entry').hidden = true;
   trackFeed(); trackNotices();
+  if (window.kohli) window.kohli.set(!!(S.phase === 'auction' && S.step === 'bidding' && S.current && S.current.name === 'Virat Kohli'));   // his auction turns the whole screen to fire
   const mine = T(me);
   if (mine) setAcc(mine.color);
   const host = S.host_id === me;
@@ -639,7 +640,7 @@ function trackFeed() {
   if (c && S.step === 'bidding') {
     if (c.id !== fPrev.cur) { pushFeed('#8b90a0', `<b>${esc(c.name)}</b> is up for bidding`); fPrev.cur = c.id; fPrev.holder = c.holder_id; fPrev.bid = c.bid; fPrev.ni = c.not_interested.length; }
     else {
-      if (c.holder_id && (c.holder_id !== fPrev.holder || c.bid !== fPrev.bid) && T(c.holder_id)) { const t = T(c.holder_id); pushFeed(accentOf(t.color), `${nm(t)} bid ${money(c.bid)}`); fPrev.holder = c.holder_id; fPrev.bid = c.bid; }
+      if (c.holder_id && (c.holder_id !== fPrev.holder || c.bid !== fPrev.bid) && T(c.holder_id)) { const t = T(c.holder_id); pushFeed(accentOf(t.color), `${nm(t)} bid ${money(c.bid)}`); if (window.kohli) window.kohli.bid(); fPrev.holder = c.holder_id; fPrev.bid = c.bid; }
       if (c.not_interested.length > fPrev.ni) { const who = c.not_interested.map((i) => T(i)).filter(Boolean).pop(); if (who) pushFeed('#8b90a0', `${nm(who)} passed`); }
       fPrev.ni = c.not_interested.length;
     }
@@ -1234,6 +1235,7 @@ document.addEventListener('click', (e) => {
       if (!confirm('Go to the home screen? Your team stays in the room and you can rejoin from the home screen.')) return;
       wasLeft = true; try { sessionStorage.setItem('iplhome', '1'); } catch {}
       clearTimeout(retryT); if (ws) ws.close();
+      if (window.kohli) window.kohli.set(false);
       S = null; me = null; for (const k of ['topr', 'stage', 'teams', 'xi', 'trade']) { cache[k] = null; document.getElementById(k).innerHTML = ''; }
       document.body.classList.remove('live', 'hot'); paintEntry(); $('#entry').hidden = false; window.scrollTo(0, 0); return;
     }

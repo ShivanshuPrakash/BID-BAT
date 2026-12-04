@@ -193,3 +193,12 @@ During the auction every squad card (XI, bench and impact slots) has a 💰 butt
 ## Trade messages
 
 Every offer, counter, accept and reject can carry an optional short message (up to 200 characters). Each trade shows its message log, and a toast tells you when an offer arrives or when your offer is answered, with the other side's message.
+
+## Virat Kohli's auction
+
+While Kohli is up for bidding (not for any other player):
+- **Entrance:** "THE KING HAS ARRIVED / THE GOAT IS BACK" plays once with a boom, a crowd swell and a clap chant. It does not block clicks, and Kohli's bidding timer gets 3.5 extra seconds so nobody loses time (`INTRO_GAP` in `src/engine.js`).
+- **Fire theme:** the whole screen turns dark red and orange with flickering edges, flame tongues along the bottom, and rising embers (`public/kohli.js`, `body.kohli` in `style.css`).
+- **Cash flow:** every bid sends rupee notes flying up the screen with a cash sound.
+- When he is sold the theme switches off and his existing sold animation plays.
+On slow computers the embers and flames are reduced or switched off automatically (same speed check as the legend animations), and reduced-motion settings turn the effects off.

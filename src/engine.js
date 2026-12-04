@@ -12,6 +12,7 @@ const SQUAD_SIZES = [12, 15, 25];
 const BIG_JUMP = 500, BIG_LOCK = 3;   // lakh above the current price, and seconds of lock after such a bid
 const RESULT_GAP = 3.8;
 // A few players get their own, longer sold animation (see public/legends.js). Gap = animation length + 0.4 s.
+const INTRO_GAP = { 'Virat Kohli': 3.5 };
 const LEGEND_GAP = { 'Virat Kohli': 12.4, 'Jasprit Bumrah': 8.2, 'Hardik Pandya': 8.2, 'KL Rahul': 8.2, 'Rajat Patidar': 8.2, 'Bhuvneshwar Kumar': 8.2, 'Josh Hazlewood': 8.2, 'Shreyas Iyer': 8.2, 'Shubman Gill': 8.2, 'Rohit Sharma': 8.2, 'Jos Buttler': 8.2, 'MS Dhoni': 8.2 };
 const FRANCHISES = {
   CSK:  { name: 'Chennai Super Kings',         c1: '#F9CD05', c2: '#0A4DA2' },
@@ -200,7 +201,7 @@ class Room {
       this.current = this.queue.shift();
       this.bid = 0; this.holder = null; this.notInterested = new Set(); this.bigBid = null; this.lockUntil = 0;
       this.step = 'bidding'; this.result = null; this.paused = false;
-      this.deadline = now + this.settings.bid_timer;
+      this.deadline = now + this.settings.bid_timer + (INTRO_GAP[P(this.current).name] || 0);   // time for his entrance, so nobody loses bidding time
       if (!this.eligible(P(this.current)).length) this.resolve(now);
       return;
     }
