@@ -68,7 +68,7 @@ const store = { get(k = 'ipl') { try { return JSON.parse(localStorage.getItem(k)
 
 let FR = {}, ws = null, S = null, me = null, lastRecv = 0;
 const draft = {};
-let entry = { mode: 'create', fr: 'CSK', color: '#7c8cff' };
+let entry = { mode: 'create', fr: 'CSK', color: '#7c8cff', step: 'name', i: 0, name: '', code: '' };
 const inviteCode = (() => { try { return (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); } catch { return ''; } })();
 if (inviteCode) entry.mode = 'join';                  // opened from an invite link: go straight to the join form
 const inviteUrl = (code) => `${location.origin}/?room=${code}`;
@@ -140,18 +140,46 @@ const val = (id, d = '') => (id in draft ? draft[id] : d);
 const setAcc = (hex) => { const r = document.documentElement.style, a = accentOf(hex); r.setProperty('--acc', a); r.setProperty('--acc-ink', ink(a)); };
 
 // ---------- entry ----------
+function tpItems() { return [...Object.entries(FR).map(([k, f]) => ({ k, name: f.name, c1: f.c1, c2: f.c2 })), { k: '', name: 'Custom team', c1: entry.color, c2: '#ffffff' }]; }
+function tpBig(it) {
+  const logo = it.k && logoOf(it.k);
+  return logo ? `<img class="tplogo" src="${logo}" alt="${esc(it.name)}">` : `<div class="tplogo tpbadge" style="background:${it.c1};color:${ink(it.c1)}">${it.k ? esc(it.k) : '★'}</div>`;
+}
+function tpApply() {                                   // update the picker in place so the colours can glide
+  const box = document.getElementById('tp'); if (!box) return;
+  const items = tpItems(), it = items[entry.i];
+  box.style.setProperty('--t1', it.c1); box.style.setProperty('--t2', it.c2);
+  const mid = box.querySelector('.tpmid'); mid.classList.remove('swap'); void mid.offsetWidth; mid.classList.add('swap');
+  box.querySelector('.tpart').innerHTML = tpBig(it);
+  box.querySelector('.tpname').textContent = it.name;
+  box.querySelector('.tpmark').textContent = it.k || '★';
+  box.querySelector('.tpcount').textContent = `${entry.i + 1} of ${items.length}`;
+  box.querySelector('.tpdots').innerHTML = items.map((_, n) => `<i class="${n === entry.i ? 'on' : ''}"></i>`).join('');
+  box.querySelector('.tpcustom').hidden = it.k !== '';
+  const go = box.querySelector('[data-act="tpgo"]'); go.textContent = (entry.mode === 'create' ? 'Create room as ' : 'Join room as ') + (it.k || 'my team');
+  entry.fr = it.k; setAcc(it.c1);
+}
+function tpStep(d) { const n = tpItems().length; entry.i = (entry.i + d + n) % n; tpApply(); }
 function entryHTML() {
   const sv = store.get('ipl'), create = entry.mode === 'create';
-  const tile = (k, name, color, label) => `<button class="tile ${entry.fr === k ? 'on' : ''}" style="--c:${accentOf(color)}" data-act="pickfr" data-fr="${k}">${logoOf(k) ? `<span class="badge logo"><img src="${logoOf(k)}" alt="${label}"></span>` : `<span class="badge" style="background:${color};color:${ink(color)}">${label}</span>`}${esc(name)}</button>`;
-  const tiles = Object.entries(FR).map(([k, f]) => tile(k, f.name, f.c1, k)).join('') + tile('', 'Custom team', entry.color, '★');
+  if (entry.step === 'team') {
+    const items = tpItems(), it = items[entry.i];
+    return `<div class="tp" id="tp" style="--t1:${it.c1};--t2:${it.c2}"><div class="tpmark">${it.k || '★'}</div>
+      <div class="tptop"><button class="btn sm" data-act="tpback">← Back</button><span class="tpwho">${esc(entry.name)}${create ? '' : ' · room ' + esc(entry.code)}</span></div>
+      <h2 class="tphead">Choose your team</h2>
+      <div class="tpstage"><button class="tparr" data-act="tpprev" aria-label="Previous team">‹</button>
+        <div class="tpmid swap"><div class="tpart">${tpBig(it)}</div><b class="tpname">${esc(it.name)}</b><small class="tpcount">${entry.i + 1} of ${items.length}</small></div>
+        <button class="tparr" data-act="tpnext" aria-label="Next team">›</button></div>
+      <div class="tpdots">${items.map((_, n) => `<i class="${n === entry.i ? 'on' : ''}"></i>`).join('')}</div>
+      <div class="tpcustom" ${it.k === '' ? '' : 'hidden'}><label class="f">Team name<input type="text" id="e_team" maxlength="30" placeholder="e.g. Dhoni's Army" autocomplete="off" value="${esc(val('e_team', ''))}"></label>
+        <label class="f fit">Your flag colour<input type="color" id="e_color" value="${entry.color}"></label></div>
+      <div class="row" style="justify-content:center;margin-top:18px"><button class="btn pri" data-act="tpgo">${create ? 'Create room as ' : 'Join room as '}${it.k || 'my team'}</button></div></div>`;
+  }
   return `<div class="hero"><h1>Your own IPL auction</h1><p>Create a room, share the code, and bid for real IPL players against your friends. Every bid is live.</p></div>
   <div class="panel"><div class="seg"><span class="${create ? 'on' : ''}" data-act="mode" data-m="create">Create a room</span><span class="${create ? '' : 'on'}" data-act="mode" data-m="join">Join a room</span></div>
-    <div class="row">${create ? '' : `<label class="f">Room code<input type="text" id="e_code" maxlength="5" placeholder="e.g. K7QXM" autocomplete="off" value="${esc(val('e_code', inviteCode))}" style="text-transform:uppercase"></label>`}
-      <label class="f">Your name<input type="text" id="e_name" maxlength="30" placeholder="e.g. Rahul" autocomplete="off"></label></div>
-    <div class="rule"></div><h2 style="font:600 16px var(--body);margin-bottom:12px">Choose your team</h2><div class="tiles">${tiles}</div>
-    ${entry.fr === '' ? `<div class="row" style="margin-top:14px"><label class="f">Team name<input type="text" id="e_team" maxlength="30" placeholder="e.g. Dhoni's Army" autocomplete="off"></label>
-       <label class="f fit">Colour<input type="color" id="e_color" value="${entry.color}"></label></div>` : ''}
-    <div class="row" style="margin-top:20px"><button class="btn pri fit" data-act="${create ? 'create' : 'join'}">${create ? 'Create room' : 'Join room'}</button>
+    <div class="row">${create ? '' : `<label class="f">Room code<input type="text" id="e_code" maxlength="5" placeholder="e.g. K7QXM" autocomplete="off" value="${esc(val('e_code', entry.code || inviteCode))}" style="text-transform:uppercase"></label>`}
+      <label class="f">Your name<input type="text" id="e_name" maxlength="30" placeholder="e.g. Rahul" autocomplete="off" value="${esc(val('e_name', entry.name || ''))}"></label></div>
+    <div class="row" style="margin-top:20px"><button class="btn pri fit" data-act="tonext">${create ? 'Next: choose your team ›' : 'Next: choose your team ›'}</button>
     ${sv ? `<button class="btn fit" data-act="rejoin">Rejoin room ${esc(sv.code)}</button>` : ''}</div></div>`;
 }
 const entryTeamName = () => (entry.fr === '' ? (document.getElementById('e_team')?.value || '').trim() : entry.fr);
@@ -1124,6 +1152,7 @@ document.addEventListener('change', (e) => { if (e.target.id === 'vol' && soundO
 setInterval(() => { const v = document.getElementById('vol'); if (v && document.activeElement !== v && Number(v.value) !== volume) v.value = volume; }, 300);
 document.addEventListener('input', (e) => {
   const id = e.target.id; if (!id) return;
+  if (id === 'e_color') { entry.color = e.target.value; const b = document.getElementById('tp'); if (b) { b.style.setProperty('--t1', entry.color); setAcc(entry.color); const bd = b.querySelector('.tpbadge'); if (bd) { bd.style.background = entry.color; bd.style.color = ink(entry.color); } } return; }
   if (id === 'cb_amt') { const v = e.target.value.replace(/[^0-9.,]/g, ''); if (v !== e.target.value) e.target.value = v; }
   if (id === 'vol') { volume = Number(e.target.value); store.set('iplvol', volume); if (audio) master(audio); return; }
   draft[id] = e.target.value;
@@ -1157,10 +1186,19 @@ document.addEventListener('click', (e) => {
   switch (act) {
     case 'mode': entry.mode = el.dataset.m; return setHTML('entry', entryHTML());
     case 'pickfr': entry.fr = el.dataset.fr; return setHTML('entry', entryHTML());
-    case 'create': case 'join': {
-      const name = el$('e_name').value, team = entryTeamName(), code = el$('e_code')?.value || '';
-      if (!name.trim() || !team) return toast('Enter your name and choose a team.');
-      return connect({ action: act, name, team_name: team, code, color: entry.color });
+    case 'tonext': {
+      const name = (el$('e_name').value || '').trim(), code = (el$('e_code')?.value || '').trim().toUpperCase();
+      if (!name) return toast('Enter your name first.');
+      if (entry.mode === 'join' && code.length < 4) return toast('Enter the room code your friend sent.');
+      entry.name = name; entry.code = code; entry.step = 'team'; entry.i = Math.max(0, tpItems().findIndex((x) => x.k === entry.fr));
+      setHTML('entry', entryHTML()); tpApply(); return window.scrollTo({ top: 0 });
+    }
+    case 'tpback': entry.step = 'name'; setHTML('entry', entryHTML()); return;
+    case 'tpprev': return tpStep(-1);
+    case 'tpnext': return tpStep(1);
+    case 'tpgo': {
+      const team = entryTeamName(); if (!team) return toast('Type a name for your team.');
+      return connect({ action: entry.mode === 'create' ? 'create' : 'join', name: entry.name, team_name: team, code: entry.code, color: entry.color });
     }
     case 'copylink': {
       const url = inviteUrl(S.code);
@@ -1290,3 +1328,8 @@ document.addEventListener('drop', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target && e.target.id === 'cb_amt') { e.preventDefault(); const b = document.querySelector('[data-act="custombid"]'); if (b && !b.disabled) b.click(); }
 });
+
+// team picker: arrow keys and swipe
+document.addEventListener('keydown', (e) => { if (entry.step !== 'team' || !document.getElementById('tp') || /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '')) return; if (e.key === 'ArrowRight') tpStep(1); else if (e.key === 'ArrowLeft') tpStep(-1); });
+{ let sx = null; document.addEventListener('touchstart', (e) => { sx = e.target.closest && e.target.closest('.tpstage') ? e.touches[0].clientX : null; }, { passive: true });
+  document.addEventListener('touchend', (e) => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 50) tpStep(dx < 0 ? 1 : -1); }, { passive: true }); }

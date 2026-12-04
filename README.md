@@ -175,3 +175,11 @@ Photos added for: Sunil Narine, Rishabh Pant, Mohammed Siraj, Kuldeep Yadav, Moh
 More elite photos: Jofra Archer, Noor Ahmed, Marcus Stoinis, Yuzvendra Chahal, Marco Jansen.
 
 Selection list view: tapping Legendary or Elite ticks the group and shows just those players below, so single players can be unticked or ticked again. Chips under the search bar switch the view: All players, Legendary, Elite, Legendary + Elite. Legendary names carry a crown and elite names a star.
+
+## New start flow
+
+1. First page: your name (and the room code if you are joining), then **Next: choose your team**.
+2. Team picker: a big logo with ‹ › arrows (also the keyboard arrows, or a swipe on a phone). The background colours change with each team. The last card is **Custom team**: type a team name and pick your flag colour, and the auction theme follows it.
+3. **Create room as …** or **Join room as …** finishes it. If someone in the room already has that team, you stay on the picker with a message and can choose another.
+
+Client only (`entryHTML`, `tpApply` in `public/app.js`); the server protocol is unchanged.
