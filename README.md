@@ -162,6 +162,16 @@ Legend animations draw on smaller canvases (about one million pixels), reuse cac
 
 ## Kohli: predator eyes, and the Elite players button
 
-The cartoon lion is gone. At the roar, two huge glowing slit-pupil eyes open in the dark on both sides of the throne and flare with each roar (the roar sound is unchanged).
+The cartoon lion is gone. The eyes were tried and removed; the Kohli animation will be redesigned later.
 
-In player selection there is a **★ Add elite players** button. Elite players are everyone who has a photo card or a sold animation. One tap ticks them all, and a second tap removes them again. It is built from the photos in `public/photos` and the table in `public/legends.js`, so new photos and animations join automatically.
+In player selection there are two buttons. **👑 Add legendary players** ticks everyone who has a sold animation. **★ Add elite players** ticks everyone who has a card photo but no animation. Tap again to remove them. Use both to add everyone. They read `public/photos` and the table in `public/legends.js`, so new photos and animations join automatically.
+
+## Sold animation shows the player photo
+
+When a player who has a card photo is sold (and has no legend animation), the sold screen shows his photo in a framed picture instead of the jersey. Players without a photo still show the jersey.
+
+Photos added for: Sunil Narine, Rishabh Pant, Mohammed Siraj, Kuldeep Yadav, Mohammed Shami, Sai Sudharsan, Trent Boult, Kagiso Rabada, David Miller, Mitchell Starc, Heinrich Klaasen, Nitish Kumar Reddy, Travis Head, Pat Cummins, Devdutt Padikkal, Tim David, Krunal Pandya, Varun Chakravarthy, Vaibhav Suryavanshi (all elite players now). Shimron Hetmyer has a joke placeholder: replace public/photos/shimron-hetmyer.jpg with a real photo (480x600) whenever you like.
+
+More elite photos: Jofra Archer, Noor Ahmed, Marcus Stoinis, Yuzvendra Chahal, Marco Jansen.
+
+Selection list view: tapping Legendary or Elite ticks the group and shows just those players below, so single players can be unticked or ticked again. Chips under the search bar switch the view: All players, Legendary, Elite, Legendary + Elite. Legendary names carry a crown and elite names a star.

@@ -290,7 +290,7 @@
     hitman: () => '<div class="lgnum hm">45</div>',
     boss: () => '<div class="lgnum boss">BOSS</div>',
     thala: () => '<div class="lgtamil">தல</div>',
-    king: () => EYES + '<div class="lgnum">18</div>' + CROWN.replace('lgcrown', 'lgcrown kc') + '<div class="lgpillar"></div>',
+    king: () => '<div class="lgnum">18</div>' + CROWN.replace('lgcrown', 'lgcrown kc') + '<div class="lgpillar"></div>',
     panch: () => '<div class="lgplate"><i></i><i></i><b>Sarpanch<br>Sahab</b><u><s></s><s></s><s></s></u></div>',
     hazel: () => '',
     divine: () => '<div class="lghalo"></div>',

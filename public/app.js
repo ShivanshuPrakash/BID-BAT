@@ -30,6 +30,8 @@ const BOWL = { RF: 'Right-arm fast', RFM: 'Right-arm fast-medium', RM: 'Right-ar
 const PACE = ['RF', 'RFM', 'RM', 'LF', 'LFM', 'LM'];
 const batLabel = (p) => (p.bat === 'L' ? 'Left-hand batter' : 'Right-hand batter');
 const roleLabel = (p) => (p.type === 'Batsman' ? (p.wicketkeeper ? 'Wicketkeeper-batter' : 'Batter') : p.type === 'Bowler' ? (PACE.includes(p.bowl) ? 'Fast bowler' : 'Bowler') : p.type === 'Spinner' ? 'Spin bowler' : 'All-rounder');
+const isLegend = (p) => !!(window.LEGENDS && window.LEGENDS[p.name]);          // has a sold animation
+const isEliteOnly = (p) => !!p.photo && !isLegend(p);                          // has a card photo but no animation
 const initials = (n) => n.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 // a drawn shirt in the team's colours with the player's surname on the back (no logos or photos needed)
 function jersey(p, c1, c2, mini) {
@@ -70,7 +72,7 @@ let entry = { mode: 'create', fr: 'CSK', color: '#7c8cff' };
 const inviteCode = (() => { try { return (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); } catch { return ''; } })();
 if (inviteCode) entry.mode = 'join';                  // opened from an invite link: go straight to the join form
 const inviteUrl = (code) => `${location.origin}/?room=${code}`;
-let selTeam = 'all', selShowAll = false, selDraft = null, wishDraft = null, selTab = 'All', saveTimer = null, selSaved = true;
+let selGrp = 'all', selTeam = 'all', selShowAll = false, selDraft = null, wishDraft = null, selTab = 'All', saveTimer = null, selSaved = true;
 let feed = [], feedSeq = 0, feedSeen = 0, feedInit = false, fPrev = { cur: null, holder: null, bid: 0, ni: 0, res: '' };
 const prevVals = {};
 let lastBigId = 0, bigLockUntil = 0, bigT = null;
@@ -239,16 +241,17 @@ function selectionHTML(host) {
   const inTeam = (p) => selTeam === 'all' || (selTeam === 'other' ? !p.team : p.team === selTeam);
   const teamCodes = Object.keys(FR).filter((k) => S.players.some((p) => p.team === k));
   const teamOpts = `<option value="all" ${selTeam === 'all' ? 'selected' : ''}>All teams (${S.players.length} players)</option>` + teamCodes.map((k) => `<option value="${k}" ${selTeam === k ? 'selected' : ''}>${esc(FR[k].name)} (${S.players.filter((p) => p.team === k).length})</option>`).join('') + `<option value="other" ${selTeam === 'other' ? 'selected' : ''}>Other players, no IPL 2024 or 2025 match (${S.players.filter((p) => !p.team).length})</option>`;
-  const isElite = (p) => !!(p.photo || (window.LEGENDS && window.LEGENDS[p.name])), elite = S.players.filter(isElite), eAll = elite.length > 0 && elite.every((p) => selDraft.has(p.id));
+  const leg = S.players.filter(isLegend), eli = S.players.filter(isEliteOnly), lAll = leg.length > 0 && leg.every((p) => selDraft.has(p.id)), eAll = eli.length > 0 && eli.every((p) => selDraft.has(p.id));
   const teamList = S.players.filter(inTeam), teamPicked = teamList.filter((p) => selDraft.has(p.id)).length;
-  const list = S.players.filter((p) => inTeam(p) && (selTab === 'All' || (selTab === 'Wishlist' ? wishDraft.has(p.id) : p.type === selTab)) && p.name.toLowerCase().includes(q));
+  const inGrp = (p) => selGrp === 'all' || (selGrp === 'legend' && isLegend(p)) || (selGrp === 'elite' && isEliteOnly(p)) || (selGrp === 'star' && (isLegend(p) || isEliteOnly(p)));
+  const list = S.players.filter((p) => inTeam(p) && inGrp(p) && (selTab === 'All' || (selTab === 'Wishlist' ? wishDraft.has(p.id) : p.type === selTab)) && p.name.toLowerCase().includes(q));
   const cnt = (t) => (t === 'Wishlist' ? wishDraft.size : S.players.filter((p) => selDraft.has(p.id) && (t === 'All' || p.type === t)).length);
   const tabs = ['All', ...POOLS, 'Wishlist'].map((t) => `<button class="tab ${selTab === t ? 'on' : ''}" data-act="tab" data-t="${t}">${t === 'Wishlist' ? '★ ' : ''}${t} ${cnt(t)}</button>`).join('');
   const shown = selShowAll || list.length <= 80 ? list : list.slice(0, 60);
-  const cards = shown.map((p) => `<div class="pc ${selDraft.has(p.id) ? 'on' : ''} ${wishDraft.has(p.id) ? 'wished' : ''}" data-act="pick" data-id="${p.id}"><span class="n">${esc(p.name)}${tags(p)}</span><span class="t">${p.team && selTeam === 'all' ? `<b class="tm">${p.team}</b> ` : ''}${p.season === 2024 ? '<b class="tm old">2024</b> ' : ''}${p.type}, ${p.bat === 'L' ? 'left' : 'right'}-hand bat${p.bowl ? ', ' + BOWL[p.bowl].toLowerCase() : ''}</span><button class="star" data-act="wish" data-id="${p.id}" title="${wishDraft.has(p.id) ? 'Remove from wishlist' : 'Add to wishlist'}" aria-label="Wishlist">${wishDraft.has(p.id) ? '★' : '☆'}</button></div>`).join('') || '<p class="sub">No player matches your search.</p>';
+  const cards = shown.map((p) => `<div class="pc ${selDraft.has(p.id) ? 'on' : ''} ${wishDraft.has(p.id) ? 'wished' : ''}" data-act="pick" data-id="${p.id}"><span class="n">${isLegend(p) ? '👑 ' : isEliteOnly(p) ? '★ ' : ''}${esc(p.name)}${tags(p)}</span><span class="t">${p.team && selTeam === 'all' ? `<b class="tm">${p.team}</b> ` : ''}${p.season === 2024 ? '<b class="tm old">2024</b> ' : ''}${p.type}, ${p.bat === 'L' ? 'left' : 'right'}-hand bat${p.bowl ? ', ' + BOWL[p.bowl].toLowerCase() : ''}</span><button class="star" data-act="wish" data-id="${p.id}" title="${wishDraft.has(p.id) ? 'Remove from wishlist' : 'Add to wishlist'}" aria-label="Wishlist">${wishDraft.has(p.id) ? '★' : '☆'}</button></div>`).join('') || '<p class="sub">No player matches your search.</p>';
   return `<div class="panel"><h2>Choose the players for the auction${closed ? '' : `<span class="pill" style="margin-left:auto">Time left <b id="selt">${Math.ceil(S.selection_remaining)}</b>s</span>`}</h2>
     <p class="sub" style="margin-bottom:12px">Tick every player you want to see in the auction. Everyone's picks are combined, and a player nobody picks stays out. Tap the star to wishlist a player: you'll get an alert the moment he comes up for bidding. Only you can see your wishlist. ${closed ? `<b style="color:var(--tx)">${S.pool_size} players will go under the hammer.</b>` : `<span id="savedmsg">${selSaved ? 'Your picks are saved.' : 'Saving…'}</span>`}</p>
-    ${closed ? '' : `<div class="tabs">${tabs}</div><div class="row selbar"><label class="f">Team squad<select id="selteam">${teamOpts}</select></label><label class="f">Search players<input type="text" id="q" placeholder="Type a name" autocomplete="off" value="${esc(val('q', ''))}"></label><button class="btn fit elite" data-act="elite" title="Players who have a photo card or a sold animation">★ ${eAll ? 'Remove' : 'Add'} elite players (${elite.length})</button>${selTeam !== 'all' ? `<button class="btn fit" data-act="teamall">${teamPicked === teamList.length ? 'Clear this team' : `Select all ${teamList.length}`}</button><span class="sub">${teamPicked} of ${teamList.length} picked</span>` : ''}</div><div class="plist">${cards}</div>${shown.length < list.length ? `<div class="row"><button class="btn fit" data-act="showall">Show all ${list.length} players</button><span class="sub">Showing ${shown.length}. Pick a team above or search to narrow the list.</span></div>` : ''}`}
+    ${closed ? '' : `<div class="tabs">${tabs}</div><div class="row selbar"><label class="f">Team squad<select id="selteam">${teamOpts}</select></label><label class="f">Search players<input type="text" id="q" placeholder="Type a name" autocomplete="off" value="${esc(val('q', ''))}"></label><button class="btn fit elite" data-act="legend" title="Players who have their own sold animation">👑 ${lAll ? 'Remove' : 'Add'} legendary players (${leg.length})</button><button class="btn fit elite" data-act="elite" title="Players who have a card photo">★ ${eAll ? 'Remove' : 'Add'} elite players (${eli.length})</button>${selTeam !== 'all' ? `<button class="btn fit" data-act="teamall">${teamPicked === teamList.length ? 'Clear this team' : `Select all ${teamList.length}`}</button><span class="sub">${teamPicked} of ${teamList.length} picked</span>` : ''}</div><div class="tabs grp">${[['all', 'All players'], ['legend', `👑 Legendary (${leg.length})`], ['elite', `★ Elite (${eli.length})`], ['star', 'Legendary + Elite']].map(([g, t]) => `<button class="tab ${selGrp === g ? 'on' : ''}" data-act="grp" data-g="${g}">${t}</button>`).join('')}</div><div class="plist">${cards}</div>${shown.length < list.length ? `<div class="row"><button class="btn fit" data-act="showall">Show all ${list.length} players</button><span class="sub">Showing ${shown.length}. Pick a team above or search to narrow the list.</span></div>` : ''}`}
     <div class="row" style="margin-top:18px">${host ? `<button class="btn fit" data-act="backlobby">← Back to waiting room</button>${closed ? '' : '<button class="btn fit" data-act="closesel">Close selection now</button>'}<button class="btn pri fit" data-act="startauc">Start the auction</button>` : '<span class="sub">The host will start the auction.</span>'}</div></div>`;
 }
 
@@ -1061,7 +1064,7 @@ function fireFranchise(r, t, epic) {
   fx.className = 'fr';
   fx.innerHTML = `<div class="frx" style="--fc:${col}">${flag}<div class="frsheen"></div><canvas id="frc"></canvas>
     ${epic ? `<div class="frepic"><img src="${epic.img}" alt=""></div><div class="frring"></div><div class="frttl"><small>${esc(epic.sub)}</small>${esc(epic.title)}</div>` : ''}
-    <div class="frcard${epic ? ' ep' : ''}">${epic ? '' : `<div class="frj">${jersey(r.player, c1, c2)}</div>`}
+    <div class="frcard${epic ? ' ep' : ''}">${epic ? '' : `<div class="frj${r.player.photo ? ' ph' : ''}">${r.player.photo ? `<img src="${esc(r.player.photo)}" alt="${esc(r.player.name)}">` : jersey(r.player, c1, c2)}</div>`}
       <div class="frst"><div class="w">Sold</div><div class="n">${esc(r.player.name)}</div>
       <div class="p">${badge(t, 'sm')}<span>${esc(r.team)} for <b id="frprice">${epic ? money(0) : money(r.price)}</b></span></div></div></div></div>`;
   fx.classList.add('on');
@@ -1186,11 +1189,13 @@ document.addEventListener('click', (e) => {
     case 'pick': toggle(selDraft, id); if (!selDraft.has(id)) wishDraft.delete(id); saveSelectionSoon(); cache.stage = null; return render();
     case 'wish': if (wishDraft.has(id)) wishDraft.delete(id); else { wishDraft.add(id); selDraft.add(id); } saveSelectionSoon(); cache.stage = null; return render();
     case 'showall': selShowAll = true; cache.stage = null; return render();
-    case 'elite': {
-      const el2 = S.players.filter((p) => p.photo || (window.LEGENDS && window.LEGENDS[p.name])), all2 = el2.every((p) => selDraft.has(p.id));
-      el2.forEach((p) => { if (all2) { selDraft.delete(p.id); wishDraft.delete(p.id); } else selDraft.add(p.id); });
+    case 'legend': case 'elite': {
+      const grp = S.players.filter(el.dataset.act === 'legend' ? isLegend : isEliteOnly), all2 = grp.length > 0 && grp.every((p) => selDraft.has(p.id));
+      grp.forEach((p) => { if (all2) { selDraft.delete(p.id); wishDraft.delete(p.id); } else selDraft.add(p.id); });
+      selGrp = el.dataset.act; selTeam = 'all'; selTab = 'All';       // show the group below so single players can be ticked or unticked
       saveSelectionSoon(); cache.stage = null; return render();
     }
+    case 'grp': selGrp = el.dataset.g; if (selGrp !== 'all') { selTeam = 'all'; selTab = 'All'; } cache.stage = null; return render();
     case 'teamall': {
       const ids = S.players.filter((p) => selTeam === 'other' ? !p.team : p.team === selTeam).map((p) => p.id), all = ids.every((i) => selDraft.has(i));
       ids.forEach((i) => { if (all) { selDraft.delete(i); wishDraft.delete(i); } else selDraft.add(i); });
