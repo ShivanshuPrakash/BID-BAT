@@ -27,6 +27,21 @@ const FRANCHISES = {
   GT:   { name: 'Gujarat Titans',              c1: '#1C2C5B', c2: '#C0A062' },
 };
 
+// custom team badges (drawn in the browser, see public/badge.js); the server only keeps a small, checked recipe
+const BADGE = {
+  shapes: ['shield', 'round', 'crest', 'banner', 'hex', 'diamond'],
+  patterns: ['plain', 'stripes', 'split', 'chevron', 'rings', 'sunburst', 'checks'],
+  symbols: ['none', 'lion', 'tiger', 'eagle', 'bull', 'wolf', 'dragon', 'cobra', 'shark', 'elephant', 'panther', 'bat', 'ball', 'crown', 'bolt', 'flame', 'star', 'sword', 'helmet'],
+};
+const cleanBadge = (b) => {
+  if (!b || typeof b !== 'object') return null;
+  const col = (c, d) => (/^#[0-9a-fA-F]{6}$/.test(c || '') ? c : d);
+  return { v: 1, shape: BADGE.shapes.includes(b.shape) ? b.shape : 'shield', pattern: BADGE.patterns.includes(b.pattern) ? b.pattern : 'plain',
+    symbol: BADGE.symbols.includes(b.symbol) ? b.symbol : 'none', c1: col(b.c1, '#7c8cff'), c2: col(b.c2, '#ffffff'), c3: col(b.c3, '#ffd24a'),
+    text: String(b.text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) };
+};
+const MAX_RATING_STEP = 10;
+
 const PLAYERS = new Map();
 for (const p of JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'players.json'), 'utf8'))) PLAYERS.set(p.id, p);
 
@@ -55,14 +70,15 @@ const P = (id) => PLAYERS.get(id);
 class Team {
   constructor(pid, name, teamName, purse, color) {
     Object.assign(this, { pid, name, teamName, token: hex(12), purse, color, selection: new Set(),
-      squad: new Map(), wishlist: new Set(), xi: [], impact: null, impact_bowl: null, captain: null, keeper: null, saved: false, connected: true });
+      squad: new Map(), wishlist: new Set(), xi: [], impact: null, impact_bowl: null, captain: null, keeper: null, saved: false, connected: true,
+      ready: false, badge: null, late: false, skipPlayer: null });
   }
   overseasCount(ids) { let n = 0; for (const i of (ids ?? this.squad.keys())) if (P(i).overseas) n++; return n; }
   hasKeeper() { for (const i of this.squad.keys()) if (P(i).wicketkeeper) return true; return false; }
 }
 
 class Room {
-  constructor(hostName, teamName, settings = {}, color) {
+  constructor(hostName, teamName, settings = {}, color, badge) {
     const s = { purse: 12000, base_price: 100, bid_timer: 15, increments: [100, 250, 500], squad_size: 15, max_overseas: 8,
       selection_window: 120, pool_order: [...POOLS], mix: false, ground: '', state: '', conditions: '', ...settings };
     Room.validateSettings(s);
@@ -79,8 +95,11 @@ class Room {
     this.step = 'idle'; // idle | bidding | result | pools_done
     this.result = null; this.nextAt = 0;
     this.trades = new Map(); this.tradeSeq = 0;
+    this.shared = null;                                  // set when a palette is loaded: { name, palette_id, ids:Set } one shared pool everyone can edit
+    this.adj = new Map(); this.ratingsOpen = false; this.props = new Map(); this.propSeq = 0;   // agreed rating changes and the votes on them
+    this.joinReqs = new Map(); this.reqSeq = 0; this.feed = []; this.feedSeq = 0;               // late-join requests, and short notices for everyone
     this.quickLog = []; this.quickSeq = 0; this.barred = new Set();   // quick sells, and who may not buy a player back
-    this.hostId = this.addTeam(hostName, teamName, color).pid;
+    this.hostId = this.addTeam(hostName, teamName, color, badge).pid;
   }
 
   static validateSettings(s) {
@@ -101,8 +120,8 @@ class Room {
     for (const t of this.teams.values()) t.purse = merged.purse;
   }
 
-  addTeam(name, teamName, color) {
-    if (this.phase !== 'lobby') fail('Auction already started - joining is closed');
+  addTeam(name, teamName, color, badge, late = false) {
+    if (!late && this.phase !== 'lobby') fail('Auction already started - joining is closed');
     name = String(name ?? '').trim(); teamName = String(teamName ?? '').trim();
     if (!name || !teamName) fail('Your name and a team name are required');
     if (name.length > 30 || teamName.length > 30) fail('Names are limited to 30 characters');
@@ -113,6 +132,7 @@ class Room {
     const t = new Team(hex(4), name, f ? teamName.toUpperCase() : teamName, this.settings.purse, col);
     t.franchise = f ? teamName.toUpperCase() : null;
     t.color2 = f ? f.c2 : '#ffffff';
+    t.badge = f ? null : cleanBadge(badge);
     this.teams.set(t.pid, t);
     return t;
   }
@@ -149,6 +169,10 @@ class Room {
   selectPlayers(pid, ids, wish = []) {
     if (this.phase !== 'selection') fail('Player selection is not open');
     if (this.pool.length) fail('Selection is closed - the host will start the auction');
+    if (this.shared) {                                   // shared pool: only the wishlist is personal
+      this.teams.get(pid).wishlist = new Set(wish.filter((i) => this.shared.ids.has(i)));
+      return;
+    }
     if (ids.some((i) => !PLAYERS.has(i))) fail('Unknown player id');
     const t = this.teams.get(pid);
     t.selection = new Set(ids);
@@ -159,14 +183,18 @@ class Room {
     this.hostOnly(pid);
     if (this.phase !== 'selection') fail('You can only go back before the auction starts');
     this.phase = 'lobby'; this.pool = []; this.queue = []; this.selectionDeadline = 0;
-    for (const t of this.teams.values()) { t.selection.clear(); t.wishlist.clear(); }
+    this.shared = null; this.adj = new Map(); this.props.clear(); this.ratingsOpen = false;
+    for (const t of this.teams.values()) { t.selection.clear(); t.wishlist.clear(); t.ready = false; }
   }
   closeSelection(pid) {
     if (pid != null) this.hostOnly(pid);
     if (this.phase !== 'selection') fail('Selection is not open');
     if (this.pool.length) fail('Selection is already closed');
-    const chosen = new Set();
-    for (const t of this.teams.values()) for (const i of t.selection) chosen.add(i);
+    if (this.shared && pid != null) {
+      const waiting = this.active().filter((t) => !t.ready);
+      if (waiting.length) fail(`Waiting for ${waiting.map((t) => t.name).join(', ')} to press Ready`);
+    }
+    const chosen = new Set(this.candidates());
     if (!chosen.size) fail('Nobody selected any player - nothing to auction');
     this.pool = [...chosen].sort((a, b) => a - b);
     this.buildQueue(this.pool);
@@ -178,11 +206,161 @@ class Room {
     this.queue = q;
   }
 
+  // ---- palettes: one shared pool everyone can edit, locked when everyone is Ready ----
+  say(text) { this.feed.push({ seq: ++this.feedSeq, text }); if (this.feed.length > 20) this.feed.shift(); }
+  active() { return [...this.teams.values()].filter((t) => !t.removed); }
+  unready() { for (const t of this.teams.values()) t.ready = false; }
+  candidates() { if (this.shared) return [...this.shared.ids]; const u = new Set(); for (const t of this.teams.values()) for (const i of t.selection) u.add(i); return [...u]; }
+  selecting(pid) {
+    if (this.phase !== 'selection') fail('Player selection is not open');
+    if (this.pool.length) fail('Selection is closed - the host will start the auction');
+    if (!this.teams.get(pid) || this.teams.get(pid).removed) fail('You are not in this auction');
+  }
+  /** host loads one of his saved palettes: its players become the shared pool, and its agreed rating changes apply */
+  loadPalette(pid, pal) {
+    this.hostOnly(pid); this.selecting(pid);
+    const ids = (pal.ids || []).map(Number).filter((i) => PLAYERS.has(i));
+    if (!ids.length) fail('That palette has no players');
+    this.shared = { name: String(pal.name || 'Palette'), palette_id: String(pal.id || ''), ids: new Set(ids) };
+    this.adj = new Map(); this.props.clear();
+    for (const [k, v] of Object.entries(pal.ratings || {})) if (rating.adjustable(Number(k)) && Number.isInteger(Number(v)) && Math.abs(v) <= MAX_RATING_STEP && Number(v) !== 0) this.adj.set(Number(k), Number(v));
+    this.unready(); this.say(`${this.teams.get(pid).name} loaded the palette "${this.shared.name}" (${ids.length} players)`);
+  }
+  /** host goes back to picking players the usual way */
+  clearPalette(pid) {
+    this.hostOnly(pid); this.selecting(pid);
+    if (!this.shared) return;
+    this.shared = null; this.adj = new Map(); this.props.clear(); this.unready();
+  }
+  /** anyone can add or remove players for this game only; the saved palette is never touched */
+  poolEdit(pid, add, remove) {
+    this.selecting(pid);
+    if (!this.shared) fail('Load a palette first');
+    for (const i of [...add, ...remove]) if (!PLAYERS.has(i)) fail('Unknown player id');
+    let n = 0;
+    for (const i of add) if (!this.shared.ids.has(i)) { this.shared.ids.add(i); n++; }
+    for (const i of remove) if (this.shared.ids.delete(i)) n++;
+    if (!this.shared.ids.size) { for (const i of add) this.shared.ids.add(i); fail('The pool cannot be empty'); }
+    if (n) { this.unready(); this.say(`${this.teams.get(pid).name} changed the pool (${add.length ? '+' + add.length : ''}${add.length && remove.length ? ' ' : ''}${remove.length ? '-' + remove.length : ''})`); }
+  }
+  setReady(pid, on) {
+    this.selecting(pid);
+    if (!this.shared) fail('Ready is used with a palette');
+    this.teams.get(pid).ready = !!on;
+  }
+  /** what the host can save as a palette: the shared pool (or his own picks) and the agreed rating changes */
+  paletteDraft(pid) {
+    this.hostOnly(pid);
+    const ids = this.shared ? [...this.shared.ids] : [...this.teams.get(pid).selection];
+    if (!ids.length) fail('Pick some players first');
+    const ratings = {}; for (const [k, v] of this.adj) if (ids.includes(k)) ratings[k] = v;
+    return { ids, ratings, loaded: this.shared ? { id: this.shared.palette_id, name: this.shared.name } : null };
+  }
+
+  // ---- optional rating changes: the host proposes, everyone must agree (max 10 points up or down) ----
+  openRatings(pid, on) {
+    this.hostOnly(pid); this.selecting(pid);
+    this.ratingsOpen = !!on;
+    if (!on) for (const p of this.props.values()) if (p.status === 'vote' || p.status === 'suggested') p.status = 'dropped';
+  }
+  ratingGuard(pid, player, delta) {
+    this.selecting(pid);
+    if (!this.ratingsOpen) fail('The host has not opened rating changes');
+    if (!PLAYERS.has(player) || !rating.adjustable(player)) fail('That player cannot be adjusted');
+    if (!this.candidates().includes(player)) fail('That player is not in the auction pool');
+    if (!Number.isInteger(delta) || Math.abs(delta) > MAX_RATING_STEP) fail(`A change can be at most ${MAX_RATING_STEP} points up or down`);
+  }
+  settleRating(p) {
+    if (p.status !== 'vote') return;
+    const who = this.active();
+    if (!who.every((t) => p.votes.get(t.pid) === 'yes')) return;
+    p.status = 'agreed';
+    if (p.delta === 0) this.adj.delete(p.player); else this.adj.set(p.player, p.delta);
+    this.say(`Agreed: ${P(p.player).name} ${p.delta === 0 ? 'back to his original rating' : (p.delta > 0 ? '+' : '') + p.delta + ' rating points'}`);
+  }
+  putToVote(player, delta, byPid, now) {
+    for (const o of this.props.values()) if (o.player === player && (o.status === 'vote' || o.status === 'suggested' && o.by === byPid)) o.status = 'dropped';
+    const p = { seq: ++this.propSeq, player, delta, by: byPid, status: 'vote', votes: new Map([[this.hostId, 'yes']]), counters: [] };
+    if (byPid !== this.hostId) p.votes.set(byPid, 'yes');
+    this.props.set(p.seq, p); this.settleRating(p); return p;
+  }
+  /** host: starts a vote. Friend: sends the host a suggestion. */
+  proposeRating(pid, player, delta) {
+    this.ratingGuard(pid, player, delta);
+    if (pid === this.hostId) return this.putToVote(player, delta);
+    for (const o of this.props.values()) if (o.status === 'suggested' && o.by === pid && o.player === player) o.status = 'dropped';
+    const p = { seq: ++this.propSeq, player, delta, by: pid, status: 'suggested', votes: new Map(), counters: [] };
+    this.props.set(p.seq, p);
+  }
+  voteRating(pid, seq, yes) {
+    this.selecting(pid);
+    const p = this.props.get(seq);
+    if (!p || p.status !== 'vote') fail('That vote is closed');
+    p.votes.set(pid, yes ? 'yes' : 'no'); this.settleRating(p);
+  }
+  /** someone who says no can suggest a different number; the host decides whether to put it to the vote */
+  counterRating(pid, seq, delta) {
+    const p = this.props.get(seq);
+    if (!p || p.status !== 'vote') fail('That vote is closed');
+    this.ratingGuard(pid, p.player, delta);
+    p.votes.set(pid, 'no');
+    for (const o of this.props.values()) if (o.status === 'suggested' && o.by === pid && o.player === p.player) o.status = 'dropped';
+    this.props.set(++this.propSeq, { seq: this.propSeq, player: p.player, delta, by: pid, status: 'suggested', votes: new Map(), counters: [] });
+  }
+  acceptSuggestion(pid, seq) {
+    this.hostOnly(pid); this.selecting(pid);
+    const s = this.props.get(seq);
+    if (!s || s.status !== 'suggested') fail('That suggestion is gone');
+    s.status = 'dropped';
+    this.ratingGuard(pid, s.player, s.delta);
+    this.putToVote(s.player, s.delta, s.by);
+  }
+  dropProposal(pid, seq) {
+    this.hostOnly(pid);
+    const p = this.props.get(seq);
+    if (p && (p.status === 'vote' || p.status === 'suggested')) p.status = 'dropped';
+  }
+
+  // ---- late joining: a friend asks to join a running auction; the host decides ----
+  lateNumbers() {
+    const act = this.active(), left = this.queue.length;
+    const avg = act.length ? act.reduce((a, t) => a + t.purse, 0) / act.length : this.settings.purse;
+    const others = act.reduce((a, t) => a + Math.max(0, this.settings.squad_size - t.squad.size), 0);
+    return { purse: Math.max(this.settings.base_price, Math.floor(avg / 10) * 10), players_left: left, squad_size: this.settings.squad_size, others_need: others, could_reach: Math.min(this.settings.squad_size, left) };
+  }
+  requestJoin(name, teamName, color, badge) {
+    if (this.phase !== 'auction') fail('Auction already started - joining is closed');
+    name = String(name ?? '').trim(); teamName = String(teamName ?? '').trim();
+    if (!name || !teamName) fail('Your name and a team name are required');
+    if (name.length > 30 || teamName.length > 30) fail('Names are limited to 30 characters');
+    if (this.active().length >= 10) fail('Room is full (10 teams)');
+    for (const t of this.teams.values()) if (t.teamName.toLowerCase() === teamName.toLowerCase()) fail('That team name is already taken');
+    for (const r of this.joinReqs.values()) if (r.teamName.toLowerCase() === teamName.toLowerCase()) fail('Someone is already waiting with that team name');
+    const r = { id: ++this.reqSeq, name, teamName, color, badge: cleanBadge(badge) };
+    this.joinReqs.set(r.id, r); return r;
+  }
+  cancelJoin(id) { this.joinReqs.delete(id); }
+  /** host decides. Returns the new team when approved. */
+  answerJoin(pid, id, yes) {
+    this.hostOnly(pid);
+    const r = this.joinReqs.get(id);
+    if (!r) fail('That request is gone');
+    this.joinReqs.delete(id);
+    if (!yes) return null;
+    if (this.phase !== 'auction') fail('The auction is over');
+    const n = this.lateNumbers();
+    const t = this.addTeam(r.name, r.teamName, r.color, r.badge, true);
+    t.purse = n.purse; t.late = true; if (this.step === 'bidding') t.skipPlayer = this.current;
+    this.say(`${t.name} (${t.teamName}) joined late with ₹${(t.purse / 100).toFixed(t.purse % 100 ? 2 : 0)} Cr`);
+    return t;
+  }
+
   // ---- auction flow ----
   startAuction(pid, now) {
     this.hostOnly(pid);
     if (this.phase !== 'selection') fail('Close selection first');
     if (!this.queue.length) this.closeSelection(pid);
+    this.ratingsOpen = false; for (const p of this.props.values()) if (p.status === 'vote' || p.status === 'suggested') p.status = 'dropped';
     this.phase = 'auction';
     this.nextPlayer(now);
   }
@@ -190,7 +368,8 @@ class Room {
     return t.squad.size < this.settings.squad_size
       && !(player.overseas && t.overseasCount() >= this.settings.max_overseas)
       && t.purse >= this.settings.base_price
-      && !this.barred.has(`${t.pid}|${player.name}`);
+      && !this.barred.has(`${t.pid}|${player.name}`)
+      && !(t.skipPlayer != null && t.skipPlayer === player.id);
   }
   eligible(player) { return [...this.teams.values()].filter((t) => !t.removed && this.canBidEver(t, player)).map((t) => t.pid); }
   allFull() { return [...this.teams.values()].filter((t) => !t.removed).every((t) => t.squad.size >= this.settings.squad_size); }
@@ -212,6 +391,7 @@ class Room {
     if (t.squad.size >= this.settings.squad_size) fail('Your squad is full');
     if (player.overseas && t.overseasCount() >= this.settings.max_overseas) fail('Overseas limit reached');
     if (this.barred.has(`${t.pid}|${player.name}`)) fail('You quick-sold this player, so you cannot buy him back');
+    if (t.skipPlayer != null && t.skipPlayer === player.id) fail('You joined during this player. You can bid from the next one');
     if (amount > t.purse) fail('Not enough purse for this bid');
   }
   /** increment = one of the preset steps; amount = a custom total in lakh. A custom jump above BIG_JUMP triggers the big-bid alert and a short lock. */
@@ -269,7 +449,7 @@ class Room {
   }
   /** Advance time-based events. Returns true if state changed. */
   tick(now) {
-    if (this.phase === 'selection' && !this.pool.length && now >= this.selectionDeadline) {
+    if (this.phase === 'selection' && !this.pool.length && !this.shared && now >= this.selectionDeadline) {
       if ([...this.teams.values()].some((t) => t.selection.size)) { this.closeSelection(); return true; }
       this.selectionDeadline = now + 30; return true;
     }
@@ -319,7 +499,7 @@ class Room {
   }
 
   // ---- playing XI ----
-  // impact = the player you bring on if you bat first, impact_bowl = the one if you bowl first; the same player may be both
+  // impact = the player you bring on if you bat first, impact_bowl = the one if you bowl first; the same player may be both, and an impact player may also be in the XI (there is no toss, so he is simply named twice)
   setXI(pid, xi, impact = null, captain = null, keeper = null, impactBowl = null) {
     if (!['auction', 'finished'].includes(this.phase)) fail('The auction has not started yet');
     const t = this.teams.get(pid);
@@ -328,8 +508,8 @@ class Room {
     if (t.overseasCount(xi) > 4) fail('Max 4 overseas players in the playing XI');
     for (const imp of [impact, impactBowl]) {
       if (imp == null) continue;
-      if (!t.squad.has(imp) || xi.includes(imp)) fail('Impact player must be in your squad and outside the XI');
-      if (P(imp).overseas && t.overseasCount(xi) >= 4) fail('Overseas impact player is allowed only if the XI has 3 or fewer overseas players');
+      if (!t.squad.has(imp)) fail('Impact player must be in your squad');
+      if (!xi.includes(imp) && P(imp).overseas && t.overseasCount(xi) >= 4) fail('Overseas impact player is allowed only if the XI has 3 or fewer overseas players');
     }
     if (captain == null || !xi.includes(captain)) fail('Pick a captain from the XI');
     const keepers = [...t.squad.keys()].filter((i) => P(i).wicketkeeper);
@@ -446,7 +626,7 @@ class Room {
     if (this.phase !== 'finished') fail('Head to head opens when the auction is over');
     for (const t of [a, b]) if (!t.saved || !t.xi || t.xi.length !== 11) fail(`${t.teamName} has not saved a playing XI yet`);
     const tv = (t) => ({ id: t.pid, squad: [...t.squad].map(([i]) => ({ ...P(i), id: i })), xi: t.xi, impact: t.impact, impact_bowl: t.impact_bowl });
-    return h2h.headToHead(tv(a), tv(b), this.settings.conditions, Math.max(200, Math.min(5000, Number(n) || 2000)));
+    return rating.withAdjust(this.adj, () => h2h.headToHead(tv(a), tv(b), this.settings.conditions, Math.max(200, Math.min(5000, Number(n) || 2000))));
   }
 
   // ---- views ----
@@ -458,6 +638,7 @@ class Room {
       squad: [...t.squad].map(([i, price]) => ({ ...pl(i), price })),
       overseas: t.overseasCount(), no_keeper_flag: t.squad.size > 0 && !t.hasKeeper(),
       xi: t.xi, impact: t.impact, impact_bowl: t.impact_bowl, captain: t.captain, keeper: t.keeper, saved: t.saved, removed: !!t.removed, selected_count: t.selection.size,
+      ready: t.ready, badge: t.badge, late: t.late,
     }));
     let cur = null;
     if (this.current != null) {
@@ -482,10 +663,19 @@ class Room {
     const allSaved = this.phase === 'finished' && live.length > 0 && live.every((t) => t.saved);
     let ranking = null;
     if (allSaved && rating.available()) {          // stats-based grades appear only after everyone has saved
-      ranking = rating.rankTeams(live, this.settings.conditions).map((g) => ({ ...g, pool: undefined }));
+      ranking = rating.withAdjust(this.adj, () => rating.rankTeams(live, this.settings.conditions).map((g) => ({ ...g, pool: undefined })));
     }
+    const propView = (p) => ({ seq: p.seq, player: p.player, name: P(p.player).name, delta: p.delta, by: p.by, by_name: (this.teams.get(p.by) || {}).name || '', status: p.status,
+      votes: Object.fromEntries(p.votes) });
+    const ratings = {
+      open: this.ratingsOpen && this.phase === 'selection',
+      adj: Object.fromEntries(this.adj),
+      props: [...this.props.values()].filter((p) => p.status === 'vote' || p.status === 'suggested').map(propView),
+      table: this.ratingsOpen && this.phase === 'selection' ? this.candidates().filter(rating.adjustable).map((i) => ({ id: i, base: rating.baseRating(i) })) : [],
+    };
     return {
-      ranking,
+      ranking, ratings, feed: this.feed.slice(-8), shared: this.shared ? { name: this.shared.name, palette_id: this.shared.palette_id, ids: [...this.shared.ids].sort((a, b) => a - b) } : null,
+      join_requests: viewer === this.hostId ? [...this.joinReqs.values()].map((r) => ({ id: r.id, name: r.name, team_name: r.teamName, color: r.color, badge: r.badge, ...this.lateNumbers() })) : [],
       code: this.code, phase: this.phase, step: this.step, paused: this.paused, settings: this.settings,
       host_id: this.hostId, me: viewer, teams, current: cur,
       all_saved: allSaved,

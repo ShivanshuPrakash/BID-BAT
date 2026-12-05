@@ -101,7 +101,7 @@ const cache = {};
 const T = (id) => S.teams.find((t) => t.id === id);
 const abbr = (t) => t.franchise || (t.team_name.trim().split(/\s+/).length > 1 ? t.team_name.trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 3) : t.team_name.slice(0, 3)).toUpperCase();
 const logoOf = (k) => (FR[k] && FR[k].logo) || '';
-const badge = (t, cls = '') => logoOf(t.franchise) ? `<span class="badge logo ${cls}"><img src="${logoOf(t.franchise)}" alt="${esc(abbr(t))}"></span>` : `<span class="badge ${cls}" style="background:${t.color};color:${ink(t.color)}">${esc(abbr(t))}</span>`;
+const badge = (t, cls = '') => (!t.franchise && t.badge && window.Badge) ? `<span class="badge bd ${cls}">${Badge.img(t.badge, 40)}</span>` : logoOf(t.franchise) ? `<span class="badge logo ${cls}"><img src="${logoOf(t.franchise)}" alt="${esc(abbr(t))}"></span>` : `<span class="badge ${cls}" style="background:${t.color};color:${ink(t.color)}">${esc(abbr(t))}</span>`;
 const tags = (p) => `${p.overseas ? '<span class="tag os">OS</span>' : ''}${p.wicketkeeper ? '<span class="tag wk">WK</span>' : ''}`;
 
 // ---------- networking ----------
@@ -112,15 +112,16 @@ let lastFirst = null, retryT = null;
 function connect(first) {
   lastFirst = first; clearTimeout(retryT); wasLeft = false;
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
-  ws.onopen = () => send(first);
+  ws.onopen = () => { if (typeof acct !== 'undefined' && acct.token) send({ action: 'auth', token: acct.token }); send(first); };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.type === 'error') { toast(m.message); if (first.action === 'rejoin' && !me) { store.set('ipl', null); lastFirst = null; paintEntry(); } }
+    if (window.extraMsg) extraMsg(m);
     if (m.type === 'h2h') h2got(m.result);
     if (m.type === 'removed') { wasRemoved = true; store.set('ipl', null); toast('The host removed your team from this auction.'); setTimeout(() => location.reload(), 2500); }
     if (m.type === 'joined') { me = m.pid; store.set('ipl', { code: m.code, token: m.token }); }
     if (m.type === 'state' && m.build && BUILD !== '__BUILD__' && m.build !== BUILD) return location.reload();   // this tab has an old copy of the page
-    if (m.type === 'state') { S = m.state; preloadPhotos(); if (S.phase === 'lobby') { selDraft = null; wishDraft = null; } lastRecv = Date.now(); render(); }
+    if (m.type === 'state') { S = m.state; preloadPhotos(); if (S.phase === 'lobby') { selDraft = null; wishDraft = null; } lastRecv = Date.now(); render(); if (window.extraTrack) extraTrack(); }
   };
   ws.onclose = () => {
     if (wasRemoved || wasLeft) return;
@@ -153,7 +154,7 @@ function tpBig(it) {
   const logo = it.k && logoOf(it.k);
   return logo ? `<img class="tplogo" src="${logo}" alt="${esc(it.name)}" draggable="false">` : `<div class="tplogo tpbadge" style="background:${it.c1};color:${ink(it.c1)}">${it.k ? esc(it.k) : '★'}</div>`;
 }
-function paintEntry() { setHTML('entry', entryHTML()); tpApply(true); }
+function paintEntry() { setHTML('entry', entryHTML()); tpApply(true); if (window.afterEntry) afterEntry(); }
 function tpApply(first) {                              // move the carousel, glide the colours, keep every control where it is
   const box = document.getElementById('tp'); if (!box) return;
   const items = tpItems(), it = items[entry.i];
@@ -168,6 +169,7 @@ function tpApply(first) {                              // move the carousel, gli
   const go = box.querySelector('[data-act="tpgo"]'); go.style.background = it.c1; go.style.color = ink(it.c1);
   go.textContent = (entry.mode === 'create' ? 'Create room as ' : 'Join room as ') + (it.k || 'my team');
   entry.fr = it.k; setAcc(it.c1);
+  const tb = box.querySelector('.tpbd'); if (tb) { tb.hidden = !custom; if (custom && entry.badgeOpen && window.afterEntry) afterEntry(); }
   if (first) requestAnimationFrame(() => requestAnimationFrame(() => box.classList.remove('nofx')));
 }
 function tpStep(d) { const n = tpItems().length; entry.i = (entry.i + d + n) % n; tpApply(); }
@@ -184,6 +186,7 @@ function entryHTML() {
         <div class="tpcu"><label class="f">Team name<input type="text" id="e_team" maxlength="30" placeholder="e.g. Dhoni's Army" autocomplete="off" value="${esc(val('e_team', ''))}"></label>
           <label class="f fit">Flag colour<input type="color" id="e_color" value="${entry.color}"></label></div></div>
       <div class="tpdots"></div>
+      ${window.badgeEntryHTML ? `<div class="tpbd" ${it.k === '' ? '' : 'hidden'}>${badgeEntryHTML()}</div>` : ''}
       <div class="panel landform"><div class="seg"><span class="${create ? 'on' : ''}" data-act="mode" data-m="create">Create a room</span><span class="${create ? '' : 'on'}" data-act="mode" data-m="join">Join a room</span></div>
         <div class="row"><label class="f">Your name<input type="text" id="e_name" maxlength="30" placeholder="e.g. Rahul" autocomplete="off" value="${esc(val('e_name', ''))}"></label>
           <label class="f">Room code<input type="text" id="e_code" maxlength="5" placeholder="${create ? 'made for you' : 'e.g. K7QXM'}" ${create ? 'disabled' : ''} autocomplete="off" value="${create ? '' : esc(val('e_code', inviteCode))}" style="text-transform:uppercase"></label></div>
@@ -273,7 +276,7 @@ function lobbyHTML(host) {
 }
 
 function selectionHTML(host) {
-  if (!selDraft) { selDraft = new Set(S.my_selection); wishDraft = new Set(S.my_wish); }
+  if (S.shared) { selDraft = new Set(S.shared.ids); wishDraft = new Set(S.my_wish); } else if (!selDraft) { selDraft = new Set(S.my_selection); wishDraft = new Set(S.my_wish); }
   const closed = S.pool_size > 0, q = (val('q', '') || '').toLowerCase();
   const inTeam = (p) => selTeam === 'all' || (selTeam === 'other' ? !p.team : p.team === selTeam);
   const teamCodes = Object.keys(FR).filter((k) => S.players.some((p) => p.team === k));
@@ -286,7 +289,7 @@ function selectionHTML(host) {
   const tabs = ['All', ...POOLS, 'Wishlist'].map((t) => `<button class="tab ${selTab === t ? 'on' : ''}" data-act="tab" data-t="${t}">${t === 'Wishlist' ? '★ ' : ''}${t} ${cnt(t)}</button>`).join('');
   const shown = selShowAll || list.length <= 80 ? list : list.slice(0, 60);
   const cards = shown.map((p) => `<div class="pc ${selDraft.has(p.id) ? 'on' : ''} ${wishDraft.has(p.id) ? 'wished' : ''}" data-act="pick" data-id="${p.id}"><span class="n">${isLegend(p) ? '👑 ' : isEliteOnly(p) ? '★ ' : ''}${esc(p.name)}${tags(p)}</span><span class="t">${p.team && selTeam === 'all' ? `<b class="tm">${p.team}</b> ` : ''}${p.season === 2024 ? '<b class="tm old">2024</b> ' : ''}${p.type}, ${p.bat === 'L' ? 'left' : 'right'}-hand bat${p.bowl ? ', ' + BOWL[p.bowl].toLowerCase() : ''}</span><button class="star" data-act="wish" data-id="${p.id}" title="${wishDraft.has(p.id) ? 'Remove from wishlist' : 'Add to wishlist'}" aria-label="Wishlist">${wishDraft.has(p.id) ? '★' : '☆'}</button></div>`).join('') || '<p class="sub">No player matches your search.</p>';
-  return `<div class="panel"><h2>Choose the players for the auction${closed ? '' : `<span class="pill" style="margin-left:auto">Time left <b id="selt">${Math.ceil(S.selection_remaining)}</b>s</span>`}</h2>
+  return (window.extraSelHTML ? extraSelHTML(host) : '') + `<div class="panel"><h2>Choose the players for the auction${closed ? '' : `<span class="pill" style="margin-left:auto">Time left <b id="selt">${Math.ceil(S.selection_remaining)}</b>s</span>`}</h2>
     <p class="sub" style="margin-bottom:12px">Tick every player you want to see in the auction. Everyone's picks are combined, and a player nobody picks stays out. Tap the star to wishlist a player: you'll get an alert the moment he comes up for bidding. Only you can see your wishlist. ${closed ? `<b style="color:var(--tx)">${S.pool_size} players will go under the hammer.</b>` : `<span id="savedmsg">${selSaved ? 'Your picks are saved.' : 'Saving…'}</span>`}</p>
     ${closed ? '' : `<div class="tabs">${tabs}</div><div class="row selbar"><label class="f">Team squad<select id="selteam">${teamOpts}</select></label><label class="f">Search players<input type="text" id="q" placeholder="Type a name" autocomplete="off" value="${esc(val('q', ''))}"></label><button class="btn fit elite" data-act="legend" title="Players who have their own sold animation">👑 ${lAll ? 'Remove' : 'Add'} legendary players (${leg.length})</button><button class="btn fit elite" data-act="elite" title="Players who have a card photo">★ ${eAll ? 'Remove' : 'Add'} elite players (${eli.length})</button>${selTeam !== 'all' ? `<button class="btn fit" data-act="teamall">${teamPicked === teamList.length ? 'Clear this team' : `Select all ${teamList.length}`}</button><span class="sub">${teamPicked} of ${teamList.length} picked</span>` : ''}</div><div class="tabs grp">${[['all', 'All players'], ['legend', `👑 Legendary (${leg.length})`], ['elite', `★ Elite (${eli.length})`], ['star', 'Legendary + Elite']].map(([g, t]) => `<button class="tab ${selGrp === g ? 'on' : ''}" data-act="grp" data-g="${g}">${t}</button>`).join('')}</div><div class="plist">${cards}</div>${shown.length < list.length ? `<div class="row"><button class="btn fit" data-act="showall">Show all ${list.length} players</button><span class="sub">Showing ${shown.length}. Pick a team above or search to narrow the list.</span></div>` : ''}`}
     <div class="row" style="margin-top:18px">${host ? `<button class="btn fit" data-act="backlobby">← Back to waiting room</button>${closed ? '' : '<button class="btn fit" data-act="closesel">Close selection now</button>'}<button class="btn pri fit" data-act="startauc">Start the auction</button>` : '<span class="sub">The host will start the auction.</span>'}</div></div>`;
@@ -304,7 +307,7 @@ function bidState() {
 
 function auctionHTML(host) {
   const c = S.current, s = S.settings, mine = T(me);
-  const purses = S.teams.map((t) => `<div class="pur ${c && c.holder_id === t.id ? 'hi' : ''}" style="--c:${accentOf(t.color)}">${badge(t, 'sm')}<div class="nm"><b>${esc(t.team_name)}</b><span>${t.squad.length} of ${s.squad_size} players</span></div><div class="mn" data-key="p:${t.id}" data-roll="${t.purse}">${money(t.purse)}</div></div>`).join('');
+  const purses = S.teams.map((t) => `<div class="pur ${c && c.holder_id === t.id ? 'hi' : ''}" style="--c:${accentOf(t.color)}">${badge(t, 'sm')}<div class="nm"><b>${esc(t.team_name)}</b><span>${t.squad.length} of ${s.squad_size} players${t.late ? ' · joined late' : ''}</span></div><div class="mn" data-key="p:${t.id}" data-roll="${t.purse}">${money(t.purse)}</div></div>`).join('');
   const feedHTML = feed.slice(0, 12).map((e) => `<div class="fd ${e.id > feedSeen ? 'new' : ''}" style="--c:${e.color}"><i></i><span>${e.html}</span></div>`).join('') || '<p class="sub">Bids and sales will show up here as they happen.</p>';
   const wl = S.my_wishlist.length ? `<div class="panel"><h2>My wishlist</h2>${S.my_wishlist.map((w) => {
     const st = w.status === 'live' ? '<b class="wlive">On stage now</b>' : w.status === 'sold' ? (w.team_id === me ? '<b class="wgot">You got him for ' + money(w.price) + '</b>' : 'Sold to ' + esc(w.team) + ' for ' + money(w.price)) : w.status === 'unsold' ? 'Unsold' : 'Still to come';
@@ -392,6 +395,11 @@ function rankHTML() {
   const cond = S.settings.conditions && S.settings.conditions !== NORMAL ? ` Conditions used: ${esc(S.settings.conditions)}.` : '';
   return `<div class="panel rankp"><h2>Team rankings <span class="pill" style="margin-left:auto">${esc(S.ranking[0] ? (T(S.ranking[0].team) || {}).team_name || '' : '')} wins</span></h2>
     <p class="counter">Teams are ranked by their playing XI. Tap Expand on a team to see why.${cond} Money spent and purse left do not count.</p>
+    <details class="h2how"><summary>How player ratings are worked out</summary>
+      <p><b>Batters.</b> We use every IPL ball since 2016. In each phase (powerplay, middle overs, death overs) we measure how many runs a batter adds compared with an average IPL batter per 100 balls. Each dismissal costs him runs (about 20 in the powerplay, 16 in the middle, 9 at the death, because an early wicket loses more of the innings). Recent seasons count most: this season fully, last season about 45%, the one before about 20%.</p>
+      <p>Then we ask how much that is worth in a match. An opener faces about 21 balls, mostly in the powerplay; a finisher faces about 6, mostly at the death. So a player's value is his rate in each phase times the balls a batter in that slot really faces. A high strike rate over a few balls is worth less than a good rate over a full innings. That total, in runs per match, is placed on a 0 to 100 scale for the role: 50 is an average IPL batter, about 65 a good regular, 75 and above one of the best in that role, 90 and above elite. Finishers face few balls, so they need fewer extra runs to reach the same rating.</p>
+      <p><b>Bowlers.</b> The same idea: runs saved per over against an average bowler in each phase, with wickets counted as runs saved, recent seasons first.</p>
+      <p><b>Limits.</b> Only IPL form is used. Players with little IPL data are pulled toward average and marked as limited. Open a team, tap Read more on a section, and each player there has a "Why this rating" box with his own numbers.</p></details>
     <button class="btn pri h2open" data-act="h2h">Head to head: compare two teams or play matches</button><div class="rkg">${rows}</div></div>`;
 }
 function teamsHTML() {
@@ -402,7 +410,7 @@ function teamsHTML() {
     const out = t.xi.length === 11 ? t.squad.filter((p) => !t.xi.includes(p.id)) : t.squad;
     const sav = `<span class="svb ${t.saved ? 'ok' : ''}">${t.saved ? '✓ Saved' : 'Not saved'}</span>`;
     return `<div class="tcard ${t.id === me ? 'me' : ''} ${t.saved ? 'sv' : ''}" style="--c:${accentOf(t.color)}"><header>${badge(t)}<div class="nm"><b>${esc(t.team_name)}</b>${t.is_host ? ' 👑' : ''}<div class="sub">${esc(t.name)}${t.connected ? '' : ', offline'}${t.id === me ? ', you' : ''}</div></div>
-    <div class="pr"><span data-key="tp:${t.id}" data-roll="${t.purse}">${money(t.purse)}</span><small>${t.squad.length}/${S.settings.squad_size} players, ${t.overseas}/${S.settings.max_overseas} overseas</small></div></header>
+    <div class="pr"><span data-key="tp:${t.id}" data-roll="${t.purse}">${money(t.purse)}</span><small>${t.squad.length}/${S.settings.squad_size} players, ${t.overseas}/${S.settings.max_overseas} overseas${t.late ? ', joined late' : ''}</small></div></header>
     <div class="svrow">${t.removed ? '<span class="svb">Removed by host</span>' : sav} ${rmBtn(t)}</div>
     ${t.no_keeper_flag ? '<div class="flag">⚑ No wicketkeeper in this squad</div>' : ''}
     ${t.xi.length === 11 && fin ? `<img class="tcimg" alt="${esc(t.team_name)} team card" src="${cardURL(t)}"><div class="tcbtns"><button class="btn sm" data-act="copyimg" data-t="${esc(t.id)}">Copy image</button><button class="btn sm ghost" data-act="copyteam" data-t="${esc(t.id)}">Copy as text</button></div>` : t.xi.length === 11 ? `<h4 class="xh">Playing XI</h4><ul class="sq">${t.xi.map((i) => one(t, i)).join('')}</ul>${t.impact ? `<h4 class="xh">Impact if you bat first</h4><ul class="sq">${one(t, t.impact)}</ul>` : ''}${t.impact_bowl ? `<h4 class="xh">Impact if you bowl first</h4><ul class="sq">${one(t, t.impact_bowl)}</ul>` : ''}` : ''}
@@ -432,7 +440,7 @@ function lineupState(t) {
     { ok: !!cap, label: 'Captain', hint: 'Tap the C button on a player to make him captain' },
     { ok: !squadHasKeeper || !!wk, label: 'Wicketkeeper', hint: !wk && keepersInXI.length > 1 ? 'Tap the glove on one of your keepers' : 'Add a wicketkeeper to your XI' },
   ];
-  const impBad = ((imp && imp.overseas) || (imp2 && imp2.overseas)) && os >= 4;
+  const outOS = (q) => q && q.overseas && !L.xi.includes(q.id), impBad = (outOS(imp) || outOS(imp2)) && os >= 4;
   const valid = checks.every((c) => c.ok) && !impBad;
   const next = checks.find((c) => !c.ok);
   const saved = JSON.stringify([t.xi, t.impact || null, t.impact_bowl || null, t.captain || null, t.keeper || null]);
@@ -442,12 +450,14 @@ function lineupState(t) {
 
 const POS = ['Opener', 'Opener', 'One down', 'Middle order', 'Middle order', 'Middle order', 'Lower order', 'Lower order', 'Tail', 'Tail', 'Tail'];
 let qsArm = null, qsT = 0;
+const impOf = (st, id) => { const b = st.imp && st.imp.id === id, w = st.imp2 && st.imp2.id === id; return b && w ? 'impact both' : b ? 'impact if bat first' : w ? 'impact if bowl first' : ''; };
 function xcard(p, ctx, st, i, which) {
   const pop = p.id === lastMoved ? 'pop' : '', sub = `${esc(roleLabel(p))} · ${money(p.price)}`;
-  const tag = p.overseas ? '<span class="tag os">OS</span>' : '';
+  const tag = (p.overseas ? '<span class="tag os">OS</span>' : '') + (ctx === 'xi' && impOf(st, p.id) ? `<span class="tag im">⚡ ${impOf(st, p.id)}</span>` : '');
   let act = '';
   if (ctx === 'xi') act = `<button class="xbtn mv" data-act="xup" data-id="${p.id}" title="Move up the batting order" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>▲</button><button class="xbtn mv" data-act="xdn" data-id="${p.id}" title="Move down the batting order" aria-label="Move down" ${i === 10 ? 'disabled' : ''}>▼</button>${p.wicketkeeper ? `<button class="xbtn k ${st.wk === p.id ? 'on' : ''}" data-act="xwk" data-id="${p.id}" title="Make wicketkeeper" aria-label="Make wicketkeeper">🧤</button>` : ''}
       <button class="xbtn c ${st.cap === p.id ? 'on' : ''}" data-act="xcap" data-id="${p.id}" title="Make captain" aria-label="Make captain">C</button>
+      <button class="xbtn imp ${impOf(st, p.id) ? 'on' : ''}" data-act="ximpc" data-id="${p.id}" title="Also an impact player? Tap to switch: bat first, bowl first, both, none" aria-label="Also an impact player">⚡</button>
       <button class="xbtn" data-act="xrm" data-id="${p.id}" title="Move to bench" aria-label="Move to bench">✕</button>`;
   else if (ctx === 'bench') act = `<button class="xbtn imp wide" data-act="ximp" data-id="${p.id}" title="Impact player if you bat first" aria-label="Impact player if you bat first">⚡ Bat</button><button class="xbtn imp wide" data-act="ximp2" data-id="${p.id}" title="Impact player if you bowl first" aria-label="Impact player if you bowl first">⚡ Bowl</button>`;
   else act = `<button class="xbtn" data-act="ximprm" data-w="${which || 1}" data-id="${p.id}" title="Remove from the impact slot" aria-label="Remove from the impact slot">✕</button>`;
@@ -492,10 +502,10 @@ function xiHTML() {
       <div class="xzone field" data-zone="xi"><div class="zh"><b>Playing XI</b><span class="sub">Tap C for captain, 🧤 for wicketkeeper</span></div>
         <div class="xgrid">${cells}</div></div>
       <div class="xside">
-        <div class="xzone imp" data-zone="imp"><div class="zh"><b>⚡ Impact player if you bat first</b><span class="sub">Comes on when you field, usually a bowler</span></div>
-          ${st.imp ? xcard(st.imp, 'imp', st) : '<div class="slot">Tap ⚡ Bat on a bench player or drag one here</div>'}</div>
-        <div class="xzone imp" data-zone="imp2"><div class="zh"><b>⚡ Impact player if you bowl first</b><span class="sub">Comes on when you chase, usually a batter</span></div>
-          ${st.imp2 ? xcard(st.imp2, 'imp', st, undefined, 2) : '<div class="slot">Tap ⚡ Bowl on a bench player or drag one here. The same player can be in both.</div>'}</div>
+        <div class="xzone imp" data-zone="imp"><div class="zh"><b>⚡ Impact player if you bat first</b><span class="sub">Comes on when you field, usually a bowler. Can also be in the XI</span></div>
+          ${st.imp ? xcard(st.imp, 'imp', st) : '<div class="slot">Tap ⚡ Bat on a bench player, or ⚡ on an XI player</div>'}</div>
+        <div class="xzone imp" data-zone="imp2"><div class="zh"><b>⚡ Impact player if you bowl first</b><span class="sub">Comes on when you chase, usually a batter. Can also be in the XI</span></div>
+          ${st.imp2 ? xcard(st.imp2, 'imp', st, undefined, 2) : '<div class="slot">Tap ⚡ Bowl on a bench player, or ⚡ on an XI player. The same player can be in both.</div>'}</div>
         <div class="xzone bench" data-zone="bench"><div class="zh"><b>Bench</b><span class="sub">${st.bench.length} player${st.bench.length === 1 ? '' : 's'}. Tap to add to the XI</span></div><div class="xgrid one">${bench}</div></div>
       </div>
     </div>
@@ -507,7 +517,7 @@ function xiHTML() {
 function lineupMove(pid, to, idx) {
   const t = T(me), p = t.squad.find((x) => x.id === pid); if (!p) return;
   const L = lineup, inXI = L.xi.includes(pid), st = lineupState(t);
-  const free = () => { L.xi = L.xi.map((i) => (i === pid ? null : i)); if (L.cap === pid) L.cap = null; if (L.wk === pid) L.wk = null; if (L.imp === pid) L.imp = null; if (L.imp2 === pid) L.imp2 = null; };
+  const free = () => { L.xi = L.xi.map((i) => (i === pid ? null : i)); if (L.cap === pid) L.cap = null; if (L.wk === pid) L.wk = null; };   // leaves the XI only; impact tags stay (a player can be both)
   if (to === 'xi') {
     if (inXI) { if (idx == null || L.xi[idx] != null) return; L.xi[L.xi.indexOf(pid)] = null; L.xi[idx] = pid; pickSlot = null; }   // move to an empty batting slot
     else {
@@ -517,12 +527,10 @@ function lineupMove(pid, to, idx) {
       free(); L.xi[k] = pid; pickSlot = null;
     }
   } else if (to === 'imp' || to === 'imp2') {
+    if (L[to] === pid) { if (inXI) L[to] = null; lastMoved = pid; return render(); }               // tap again on an XI player to take the impact tag off
     if (p.overseas && !inXI && st.os >= 4) return toast('An overseas impact player needs 3 or fewer overseas players in the XI.');
-    if (p.overseas && inXI && st.os - 1 >= 4) return toast('An overseas impact player needs 3 or fewer overseas players in the XI.');
-    const keepOther = to === 'imp' ? L.imp2 : L.imp;               // the same player may fill both impact slots
-    if (inXI) { free(); } else if (keepOther !== pid) { free(); } else { if (to === 'imp') L.imp = null; else L.imp2 = null; }
-    L[to] = pid;
-  } else free();
+    L[to] = pid;                                                                                     // an XI player stays in the XI; the same player may fill both slots
+  } else { if (!inXI) { if (L.imp === pid) L.imp = null; if (L.imp2 === pid) L.imp2 = null; } free(); }   // from the impact slots to the bench clears the tag
   lastMoved = pid; render(); setTimeout(() => { lastMoved = null; }, 600);
 }
 
@@ -891,10 +899,11 @@ function evChart(e) {
   return `<svg class="evch" viewBox="0 0 ${11 * (bw + gap)} ${H + 16}" role="img" aria-label="Season by season ${b ? 'runs saved per over' : 'runs above average per 100 balls'}"><line x1="0" x2="${11 * (bw + gap)}" y1="${mid}" y2="${mid}" stroke="var(--line2)"/>${bars}</svg>`;
 }
 function evHTML(e) {
-  if (e.limited) return `<div class="evp"><div class="evh"><b>${esc(e.name)}</b></div><p class="evv">${esc(e.text)}</p></div>`;
+  const why = (e.why && e.why.length) ? `<details class="evwhy" open><summary>Why this rating</summary><ul>${e.why.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
+  if (e.limited) return `<div class="evp"><div class="evh"><b>${esc(e.name)}</b></div><p class="evv">${esc(e.text)}</p>${why}</div>`;
   const b = e.kind === 'bowl', unit = b ? 'runs saved per over' : 'runs per 100 balls', ar = { up: '▲', down: '▼', flat: '►' }[e.trend] || '►';
   return `<div class="evp"><div class="evh"><b>${esc(e.name)}</b><span class="evr">${e.rating}</span><span class="evt ${e.trend}">${ar} ${e.trend === 'up' ? 'rising' : e.trend === 'down' ? 'dropping' : 'steady'}</span></div>
-    <p class="evv">${esc(e.verdict)}</p>
+    <p class="evv">${esc(e.verdict)}</p>${why}
     <div class="evcols"><div><h5>Overall profile <small>2016–2026</small></h5><div class="evband">${esc(e.overall.band)}</div><table>${evStats(e, e.overall)}</table></div>
     <div><h5>Last 2 years <small>2024–2026</small></h5><div class="evband">${esc(e.recent.band)}</div><table>${evStats(e, e.recent)}</table></div></div>
     <div class="evc"><small>Season by season: ${unit} compared with the league average. Bright bars are 2024–2026.</small>${evChart(e)}</div></div>`;
@@ -928,7 +937,7 @@ function drawCard(g, x, y, t, dry) {
   g.save(); g.translate(x, y);
   rrect(g, 0, 0, CW, H, 22); g.fillStyle = '#12151d'; g.fill(); g.save(); g.clip();
   const gr = g.createLinearGradient(0, 0, CW, 0); gr.addColorStop(0, col); gr.addColorStop(1, '#12151d'); g.globalAlpha = .9; g.fillStyle = gr; g.fillRect(0, 0, CW, 96); g.globalAlpha = 1;
-  const lg = logoImg(f.logo);
+  const lg = logoImg(f.logo || (t.badge && window.Badge ? Badge.dataURL(t.badge) : ''));
   g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.arc(56, 48, 34, 0, 7); g.fill();
   if (lg) { g.save(); g.beginPath(); g.arc(56, 48, 30, 0, 7); g.clip(); g.drawImage(lg, 26, 18, 60, 60); g.restore(); }
   g.fillStyle = '#fff'; g.font = `800 27px ${FONT}`; g.textBaseline = 'alphabetic'; g.fillText(t.team_name, 106, 46);
@@ -1102,7 +1111,7 @@ function openRk(tid, key) {
     <p>${esc(x.summary)}</p>
     <h4>Strengths</h4><ul class="pcl">${x.pros.map((l) => `<li class="up">▲ ${esc(l)}</li>`).join('')}</ul>
     <h4>Concerns</h4><ul class="pcl">${x.cons.map((l) => `<li class="dn">▼ ${esc(l)}</li>`).join('')}</ul>
-    ${x.ev && x.ev.length ? `<h4 class="evtt">The numbers behind this grade</h4><p class="evnote">Real IPL ball-by-ball data. Recent seasons count most, long records count too, and small samples are pulled toward average.</p>${x.ev.map(evHTML).join('')}` : ''}</div>`;
+    ${x.ev && x.ev.length ? `<h4 class="evtt">The numbers behind this grade</h4><p class="evnote">Real IPL ball-by-ball data. Recent seasons count most, older seasons count less, and small samples are pulled toward average.</p>${x.ev.map(evHTML).join('')}` : ''}</div>`;
   d.addEventListener('click', (e) => { if (e.target === d) closeRk(); });
   document.body.appendChild(d);
 }
@@ -1211,7 +1220,8 @@ function readSettings() {
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const act = el.dataset.act, id = +el.dataset.id;
-  if (act === 'home') e.preventDefault();
+  if (act === 'home' || act === 'a_out') e.preventDefault();
+  if (window.extraAct && extraAct(act, el, id)) return;
   switch (act) {
     case 'mode': entry.mode = el.dataset.m; return paintEntry();
     case 'tpprev': return tpStep(-1);
@@ -1222,7 +1232,7 @@ document.addEventListener('click', (e) => {
       if (!name) return toast('Enter your name.');
       if (entry.mode === 'join' && code.length < 4) return toast('Enter the room code your friend sent.');
       if (!team) return toast('Type a name for your team.');
-      return connect({ action: entry.mode === 'create' ? 'create' : 'join', name, team_name: team, code, color: entry.color });
+      return connect({ action: entry.mode === 'create' ? 'create' : 'join', name, team_name: team, code, color: entry.color, badge: entry.fr === '' ? entry.badge || undefined : undefined });
     }
     case 'copylink': {
       const url = inviteUrl(S.code);
@@ -1249,7 +1259,7 @@ document.addEventListener('click', (e) => {
     case 'savesettings': return send({ action: 'update_settings', settings: readSettings() });
     case 'startsel': send({ action: 'update_settings', settings: readSettings() }); return setTimeout(() => send({ action: 'start_selection' }), 150);
     case 'tab': selTab = el.dataset.t; cache.stage = null; return render();
-    case 'pick': toggle(selDraft, id); if (!selDraft.has(id)) wishDraft.delete(id); saveSelectionSoon(); cache.stage = null; return render();
+    case 'pick': if (S.shared) { send({ action: 'pool_edit', add: selDraft.has(id) ? [] : [id], remove: selDraft.has(id) ? [id] : [] }); return; } toggle(selDraft, id); if (!selDraft.has(id)) wishDraft.delete(id); saveSelectionSoon(); cache.stage = null; return render();
     case 'wish': if (wishDraft.has(id)) wishDraft.delete(id); else { wishDraft.add(id); selDraft.add(id); } saveSelectionSoon(); cache.stage = null; return render();
     case 'showall': selShowAll = true; cache.stage = null; return render();
     case 'legend': case 'elite': {
@@ -1300,6 +1310,11 @@ document.addEventListener('click', (e) => {
     case 'xrm': return lineupMove(id, 'bench');
     case 'ximp': return lineupMove(id, 'imp');
     case 'ximp2': return lineupMove(id, 'imp2');
+    case 'ximpc': {                                   // an XI player: none -> bat first -> bowl first -> both -> none
+      const b = lineup.imp === id, w = lineup.imp2 === id;
+      if (!b && !w) lineup.imp = id; else if (b && !w) { lineup.imp = null; lineup.imp2 = id; } else if (!b && w) lineup.imp = id; else { lineup.imp = null; lineup.imp2 = null; }
+      lastMoved = id; return render();
+    }
     case 'ximprm': { const w = el.dataset.w === '2' ? 'imp2' : 'imp'; if (lineup[w] === id) lineup[w] = null; lastMoved = null; return render(); }
     case 'xcap': lineup.cap = lineup.cap === id ? null : id; return render();
     case 'xwk': lineup.wk = lineup.wk === id ? null : id; return render();

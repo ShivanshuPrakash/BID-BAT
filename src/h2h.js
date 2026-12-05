@@ -20,7 +20,7 @@ const r1 = (v) => Math.round(v * 10) / 10;
 function batV(p, ph) {
   const d = I.S(p).data;
   if (d) return d.bat[ph] + (d.blend.batV - d.bat.v);
-  return (I.sh(p, I.batBase(p)) - 52) / 0.7;
+  return (I.sh(p, I.batBase(p)) - 52) / 0.7 + rating.adjDelta(p.id) / 0.7;
 }
 function bowlV(b, ph) {
   const p = b.p, d = I.S(p).data, qV = (b.q - 52) / 18 * 0.85;

@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 const { Room, GameError, FRANCHISES } = require('./engine');
+const accounts = require('./accounts');
 
 const PORT = process.env.PORT || 8000;
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -15,9 +16,11 @@ const buildId = () => { let m = 0; try { for (const f of fs.readdirSync(PUBLIC))
 let BUILD = buildId();
 const rooms = new Map();   // code -> Room
 const socks = new Map();   // code -> Map(pid -> ws)
+const waiting = new Map(); // `${code}:${requestId}` -> { ws, enter } : friends waiting for the host to let them into a running auction
 
 const server = http.createServer((req, res) => {
   let url = decodeURIComponent((req.url || '/').split('?')[0]);
+  if (accounts.handleApi(req, res, url)) return;
   if (url === '/api/meta') {
     // team logos: drop public/logos/<CODE>.png (or svg/jpg/webp), e.g. CSK.png; picked up on the next page load
     let flags = []; try { flags = fs.readdirSync(path.join(PUBLIC, 'flags')); } catch { /* none */ }
@@ -75,23 +78,73 @@ function handle(room, pid, m, ws) {
     case 'quick_sell': return room.quickSell(pid, Number(m.player), t);
     case 'cancel_trade': return room.cancelTrade(pid, Number(m.trade_id));
     case 'h2h': return send(ws, { type: 'h2h', result: room.headToHead(String(m.a), String(m.b), m.n) });
+    case 'clear_palette': return room.clearPalette(pid);
+    case 'pool_edit': return room.poolEdit(pid, ints(m.add), ints(m.remove));
+    case 'ready': return room.setReady(pid, !!m.on);
+    case 'ratings_open': return room.openRatings(pid, !!m.on);
+    case 'rate_propose': return room.proposeRating(pid, Number(m.player), Number(m.delta));
+    case 'rate_vote': return room.voteRating(pid, Number(m.seq), !!m.yes);
+    case 'rate_counter': return room.counterRating(pid, Number(m.seq), Number(m.delta));
+    case 'rate_accept': return room.acceptSuggestion(pid, Number(m.seq));
+    case 'rate_drop': return room.dropProposal(pid, Number(m.seq));
+    case 'answer_join': {
+      const t = room.answerJoin(pid, Number(m.req), !!m.accept), key = room.code + ':' + Number(m.req), w = waiting.get(key);
+      waiting.delete(key);
+      if (w) { if (t) w.enter(t); else send(w.ws, { type: 'declined' }); }
+      return;
+    }
     case 'ping': return;
     default: throw new GameError('Unknown action');
   }
 }
 
+// palette actions talk to the account store, so they are asynchronous
+async function handleAsync(room, pid, m, ws) {
+  const user = await accounts.verify(ws.token);
+  if (!user) throw new GameError('Log in to use palettes');
+  if (m.action === 'load_palette') {
+    const pal = (await accounts.listPalettes(user)).find((p) => p.id === String(m.id));
+    if (!pal) throw new GameError('Palette not found');
+    return room.loadPalette(pid, pal);
+  }
+  if (m.action === 'save_palette') {
+    const d = room.paletteDraft(pid);
+    const saved = await accounts.savePalette(user, { id: m.mode === 'update' && d.loaded ? d.loaded.id : '', name: m.name || (d.loaded && d.loaded.name), sizes: m.sizes, ids: d.ids, ratings: d.ratings });
+    return send(ws, { type: 'palette_saved', palette: saved });
+  }
+  throw new GameError('Unknown action');
+}
+const ASYNC_ACTIONS = new Set(['load_palette', 'save_palette']);
+
 wss.on('connection', (ws) => {
-  let room = null, pid = null;
+  let room = null, pid = null, waitKey = null;
+  const enter = (r, team) => {
+    room = r; pid = team.pid; waitKey = null;
+    if (!socks.has(room.code)) socks.set(room.code, new Map());
+    const old = socks.get(room.code).get(pid); if (old && old !== ws) old.close();
+    socks.get(room.code).set(pid, ws);
+    send(ws, { type: 'joined', code: room.code, pid, token: team.token });
+    broadcast(room);
+  };
   ws.on('message', (raw) => {
     let m;
     try { m = JSON.parse(raw); } catch { return send(ws, { type: 'error', message: 'Bad request' }); }
     try {
+      if (m.action === 'auth') { ws.token = String(m.token || ''); return; }
+      if (waitKey) return;               // waiting for the host to answer
       if (!room) {                       // first message: create / join / rejoin
         if (m.action === 'create') {
-          room = new Room(m.name, m.team_name, m.settings || {}, m.color); rooms.set(room.code, room); pid = room.hostId;
+          room = new Room(m.name, m.team_name, m.settings || {}, m.color, m.badge); rooms.set(room.code, room); pid = room.hostId;
         } else if (m.action === 'join') {
-          room = rooms.get(String(m.code || '').toUpperCase()); if (!room) throw new GameError('Room not found');
-          pid = room.addTeam(m.name, m.team_name, m.color).pid;
+          const target = rooms.get(String(m.code || '').toUpperCase()); if (!target) throw new GameError('Room not found');
+          if (target.phase === 'auction') {   // running auction: ask the host
+            const r = target.requestJoin(m.name, m.team_name, m.color, m.badge);
+            waitKey = target.code + ':' + r.id; waiting.set(waitKey, { ws, enter: (team) => enter(target, team) });
+            send(ws, { type: 'waiting', code: target.code, team_name: r.teamName });
+            return broadcast(target);
+          }
+          room = target;
+          pid = room.addTeam(m.name, m.team_name, m.color, m.badge).pid;
         } else if (m.action === 'rejoin') {
           room = rooms.get(String(m.code || '').toUpperCase()); if (!room) throw new GameError('Room not found');
           pid = room.rejoin(m.token).pid;
@@ -102,6 +155,11 @@ wss.on('connection', (ws) => {
         send(ws, { type: 'joined', code: room.code, pid, token: room.teams.get(pid).token });
         return broadcast(room);
       }
+      if (ASYNC_ACTIONS.has(m.action)) {
+        const r0 = room;
+        handleAsync(r0, pid, m, ws).then(() => broadcast(r0)).catch((e) => send(ws, { type: 'error', message: e instanceof GameError || e.code ? e.message : 'Bad request' }));
+        return;
+      }
       handle(room, pid, m, ws);
     } catch (e) {
       if (!(e instanceof GameError)) { console.error(e); e = new GameError('Bad request'); }
@@ -111,6 +169,7 @@ wss.on('connection', (ws) => {
     if (room) broadcast(room);
   });
   ws.on('close', () => {
+    if (waitKey) { const [code, id] = waitKey.split(':'); waiting.delete(waitKey); const r = rooms.get(code); if (r) { r.cancelJoin(Number(id)); broadcast(r); } return; }
     if (!room || !pid) return;
     if (socks.get(room.code)?.get(pid) === ws) { socks.get(room.code).delete(pid); room.teams.get(pid).connected = false; broadcast(room); }
   });

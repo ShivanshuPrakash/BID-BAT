@@ -88,7 +88,9 @@ test('playing XI rules', () => {
   r.setXI(a, xi, pidOf('Avesh Khan'), xi[0], pidOf('Ishan Kishan'), pidOf('Akash Deep'));
   assert.equal(r.teams.get(a).impact_bowl, pidOf('Akash Deep'));
   throws(() => r.setXI(a, xi, pidOf('Avesh Khan'), xi[0], pidOf('Ishan Kishan'), pidOf('Josh Hazlewood')), /Overseas impact/);
-  throws(() => r.setXI(a, xi, null, xi[0], pidOf('Ishan Kishan'), xi[3]), /outside the XI/);
+  // no toss, so a player in the XI may also be named as an impact player (even an overseas one: he is not an extra overseas player)
+  r.setXI(a, xi, xi[3], xi[0], pidOf('Ishan Kishan'), xi[9]);
+  assert.equal(r.teams.get(a).impact, xi[3]); assert.equal(r.teams.get(a).impact_bowl, xi[9]); assert.ok(r.teams.get(a).xi.includes(xi[9]));
 });
 test('auto keeper + no-keeper flag', () => {
   const r = mk(); r.phase = 'auction'; const a = r.hostId, b = [...r.teams.keys()][1];
@@ -328,4 +330,85 @@ test('trade messages: kept in a log, optional, trimmed, carried through counters
   assert.deepEqual(t3.log, []); r.respondTrade(b, t3.id, true, 'Thanks');
   assert.equal(t3.status, 'accepted'); assert.equal(t3.log.length, 1);
   assert.equal(r.view(a, 0).trades.find((x) => x.id === t3.id).log[0].team, r.teams.get(b).teamName);
+});
+
+test('batting ratings follow runs added per match in the role; every rating can be explained', () => {
+  const rt = require('../src/rating.js'), pl = require('../data/players.json'), by = (n) => pl.find((p) => p.name === n), R = (n) => rt._i.S(by(n)).ratings;
+  assert.ok(R('Virat Kohli').opening >= 85, 'Kohli is an elite opener');
+  assert.ok(R('Abhishek Sharma').opening >= 72, 'Abhishek is a top opener');
+  assert.ok(R('Tim David').finishing > R('Tristan Stubbs').finishing, 'David finishes better than Stubbs');
+  assert.ok(R('Tristan Stubbs').finishing < 72, 'Stubbs 2026 was weak, so he is no longer 79');
+  assert.equal(Math.round(R('Hardik Pandya').pace), 52);
+  for (const n of ['Tristan Stubbs', 'Abhishek Sharma', 'Hardik Pandya']) {
+    const e = rt._i.evidenceFor(by(n), n === 'Hardik Pandya' ? 'bowl' : 'bat');
+    assert.ok(e.why && e.why.length >= 3 && e.why.every((x) => typeof x === 'string' && x.length > 10), n + ' has a written explanation');
+  }
+});
+
+// ---------- palettes, rating changes, late joining, badges ----------
+test('palette: shared pool, anyone edits, locks when everyone is Ready; saved palette is never changed by friends', () => {
+  const r = mk(3); const [h, a, b] = [...r.teams.keys()]; r.startSelection(h, 0);
+  const pal = { id: 'p1', name: 'Four friends', ids: [1, 2, 3, 4], ratings: {} };
+  throws(() => r.loadPalette(a, pal), /host/); r.loadPalette(h, pal);
+  assert.deepEqual(r.candidates(), [1, 2, 3, 4]);
+  r.selectPlayers(a, [9], [1]); assert.deepEqual([...r.shared.ids].sort((x, y) => x - y), [...r.shared.ids].sort((x, y) => x - y));   // only the wishlist is personal in shared mode
+  r.poolEdit(a, [5], [1]); assert.deepEqual(r.candidates(), [2, 3, 4, 5]); assert.deepEqual(pal.ids, [1, 2, 3, 4]);
+  for (const t of [h, a, b]) r.setReady(t, true);
+  r.closeSelection(h); assert.deepEqual([...r.pool].sort(), [2, 3, 4, 5]);
+});
+test('palette: closing needs everyone Ready and any pool edit clears Ready', () => {
+  const r = mk(3); const [h, a, b] = [...r.teams.keys()]; r.startSelection(h, 0);
+  r.loadPalette(h, { id: 'p', name: 'P', ids: [1, 2, 3], ratings: {} });
+  r.setReady(h, true); r.setReady(a, true); throws(() => r.closeSelection(h), /Waiting for P1|Waiting for P0|Ready/);
+  r.setReady(b, true); r.poolEdit(b, [4], []); assert.ok(![...r.teams.values()].some((t) => t.ready));
+  for (const t of [h, a, b]) r.setReady(t, true);
+  r.startAuction(h, 0); assert.equal(r.phase, 'auction'); assert.deepEqual([...r.pool].sort(), [1, 2, 3, 4]);
+});
+test('palette draft carries the pool and agreed rating changes; classic mode saves the host picks', () => {
+  const r = mk(2); const h = r.hostId; r.startSelection(h, 0); r.selectPlayers(h, [1, 2, 3]);
+  assert.deepEqual(r.paletteDraft(h).ids.sort(), [1, 2, 3]); throws(() => r.paletteDraft([...r.teams.keys()][1]), /host/);
+});
+test('rating change: host proposes, everyone must agree, counter-offers go back to the host, 10 point cap, locked at start', () => {
+  const r = mk(3); const [h, a, b] = [...r.teams.keys()]; r.startSelection(h, 0);
+  const st = pidOf('Tristan Stubbs'); r.selectPlayers(h, [st]);
+  throws(() => r.proposeRating(h, st, 5), /not opened/); r.openRatings(h, true);
+  throws(() => r.proposeRating(h, st, 11), /10 points/); throws(() => r.openRatings(a, true), /host/);
+  r.proposeRating(h, st, 8); const seq = [...r.props.keys()][0];
+  r.voteRating(a, seq, true); assert.equal(r.adj.size, 0);                       // one friend still has not agreed
+  r.counterRating(b, seq, 4);                                                     // b says no and suggests +4
+  assert.equal(r.adj.size, 0); const sug = [...r.props.values()].find((p) => p.status === 'suggested');
+  assert.equal(sug.delta, 4); throws(() => r.acceptSuggestion(a, sug.seq), /host/);
+  r.acceptSuggestion(h, sug.seq);                                                 // host puts +4 to the vote: everyone is asked again
+  const v2 = [...r.props.values()].find((p) => p.status === 'vote'); assert.equal(v2.delta, 4);
+  assert.equal(r.adj.size, 0); r.voteRating(a, v2.seq, false); assert.equal(r.adj.size, 0);                 // a can still say no; the suggester and host already agree
+  r.voteRating(a, v2.seq, true); assert.equal(r.adj.get(st), 4);
+  r.proposeRating(h, st, 0); const v3 = [...r.props.values()].find((p) => p.status === 'vote'); r.voteRating(a, v3.seq, true); r.voteRating(b, v3.seq, true); assert.equal(r.adj.has(st), false);
+  r.proposeRating(a, st, -3); assert.equal([...r.props.values()].filter((p) => p.status === 'suggested').length, 1);   // a friend can only suggest
+  r.selectPlayers(h, [st]); r.closeSelection(h); r.startAuction(h, 0); throws(() => r.proposeRating(h, st, 1), /not open|closed/);
+});
+test('agreed rating changes change the displayed rating and head to head', () => {
+  const rt = require('../src/rating.js'), st = pidOf('Tristan Stubbs'), base = rt.baseRating(st);
+  rt.withAdjust(new Map([[st, 10]]), () => assert.equal(rt.baseRating(st), base));      // baseRating always reports the original
+  const ev = (m) => rt.withAdjust(m, () => rt._i.evidenceFor(PLAYERS.get(st), 'bat').rating);
+  assert.equal(ev(new Map([[st, 10]])), ev(new Map()) + 10);
+  assert.equal(ev(new Map()), base);                                                  // and nothing leaks out of withAdjust
+  const t = (r) => ({ id: 'x', squad: [], xi: [], impact: null, impact_bowl: null });
+});
+test('late join: host approves, purse is the average of the others, joiner bids from the next player', () => {
+  const r = mk(3); const [h, a, b] = [...r.teams.keys()]; const ids = [pidOf('Rishabh Pant'), pidOf('Jos Buttler'), pidOf('Sam Curran')];
+  start(r, ids); r.teams.get(h).purse = 800; r.teams.get(a).purse = 600; r.teams.get(b).purse = 700;
+  const q = r.requestJoin('Late Guy', 'Latecomers', '#ff0000'); throws(() => r.requestJoin('x', 'T0'), /taken/);
+  const n = r.lateNumbers(); assert.equal(n.purse, 700); assert.ok(n.others_need > 0);
+  throws(() => r.answerJoin(a, q.id, true), /host/);
+  const t = r.answerJoin(h, q.id, true); assert.equal(t.purse, 700); assert.ok(t.late);
+  throws(() => r.placeBid(t.pid, 1), /next one/);
+  assert.ok(!r.eligible(PLAYERS.get(r.current)).includes(t.pid));
+  assert.ok(r.view(h, 1).feed.some((f) => /joined late/.test(f.text)));
+  const q2 = r.requestJoin('No', 'Nope'); assert.equal(r.answerJoin(h, q2.id, false), null); assert.equal(r.teams.size, 4);
+  const r2 = mk(2); throws(() => r2.requestJoin('x', 'y'), /closed/);
+});
+test('custom badge is cleaned', () => {
+  const r = new Room('H', 'My Team', {}, '#112233', { shape: 'hex', pattern: 'rings', symbol: 'lion', c1: '#ff0000', c2: 'red', text: 'ab<c', evil: 1 });
+  assert.deepEqual(r.teams.get(r.hostId).badge, { v: 1, shape: 'hex', pattern: 'rings', symbol: 'lion', c1: '#ff0000', c2: '#ffffff', c3: '#ffd24a', text: 'ABC' });
+  assert.equal(new Room('H', 'CSK', {}, null, { shape: 'hex' }).teams.size, 1);
 });

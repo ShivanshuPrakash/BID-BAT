@@ -202,3 +202,39 @@ While Kohli is up for bidding (not for any other player):
 - **Cash flow:** every bid sends rupee notes flying up the screen with a cash sound.
 - When he is sold the theme switches off and his existing sold animation plays.
 On slow computers the embers and flames are reduced or switched off automatically (same speed check as the legend animations), and reduced-motion settings turn the effects off.
+
+## Impact player can also be in the XI
+There is no toss, so a player in the playing XI can also be named as an impact player (bat first, bowl first, or both). On an XI card tap ⚡ to switch: bat first, bowl first, both, none. An overseas player already in the XI does not count as an extra overseas player.
+
+## Rating changes
+Virat Kohli's batting is raised (opening 71 to 83, middle order 70 to 82) and Hardik Pandya's pace bowling from 39 to 52. Set in `TUNE` in `src/rating.js`; it also feeds head to head.
+
+## Player ratings rebuilt (runs added per match in the role)
+Batting ratings used to compare runs per 100 balls and ignored how many balls a batter really faces, which flattered finishers (Stubbs 79) and undersold openers (Abhishek 62). Now:
+- `tools/build_stats.py` measures each batter per phase against the league average of that season, with a dismissal costing 20 / 16 / 9 runs (powerplay / middle / death) and recent seasons weighted 1 / 0.45 / 0.2.
+- `src/rating.js` multiplies those rates by the balls a batter in the slot really faces (`SLOT_BALLS`, `SLOT_MIX`), giving runs added per match, and places that on a 0 to 100 scale per role (`ANCHORS`). Short records are pulled toward average. There is no separate career blend any more: IPL recent form leads.
+- Every player now has a "Why this rating" box (recent seasons, phase numbers, usual innings, rating per role) in the ranking details, and the ranking panel has a "How player ratings are worked out" explainer.
+- Only Hardik Pandya's pace bowling is hand-set (`TUNE`, 52).
+- Team tier cut-offs (`CUTS`) were re-checked with `node test/calibrate.js`; head to head uses the same player numbers and its spread is unchanged.
+
+## Accounts and saved palettes
+- Type a username and a PIN (4 to 8 digits) on the selection screen. A new username creates the account. No email. A forgotten PIN cannot be recovered.
+- A palette is a named list of players, tagged with the room sizes it suits (3, 4, 5 and so on). The ones matching your room are shown first.
+- Only the host sees and loads palettes. Loading fills one shared pool that every friend can add to or remove from for **this game only**. The saved palette changes only if the host saves it.
+- Everyone presses **Ready** to lock the pool. The host can then close selection and start.
+- The host chooses when saving: update the loaded palette, or save a new one. Agreed rating changes are saved with it.
+
+### Keeping accounts after a redeploy (Render)
+Render's free disk is wiped on every redeploy or sleep, so accounts and palettes need a small free database:
+1. Make a free Postgres database (for example at neon.tech or supabase.com) and copy its connection string (it starts with `postgres://`).
+2. In Render open your service, then Environment, add `DATABASE_URL` with that string, and save. Render restarts the app.
+3. That is all. The app creates its own table. Without `DATABASE_URL` it saves to `data/store.json`, which is fine on your own computer.
+
+## Rating changes by agreement (optional)
+The host opens "Adjust ratings" during selection and proposes up to 10 points up or down for a player. Everyone must agree. A player who disagrees can send a different number; the host can put it to a new vote. Anyone who is not the host can suggest a number to the host. Changes lock when the auction starts and feed the team rankings, head to head and the "Why this rating" box.
+
+## Late joining
+Open the invite link during the auction and you wait in a waiting screen. The host gets a pop-up with the players left, how many places the other teams still need, and the purse offered (the average of everyone's purse now). The host lets you in or says not now, and everyone is told. You bid from the next player. Results show "joined late".
+
+## Team badge designer
+When you choose a custom team on the start page you can design a badge (shape, colours, pattern, symbol or animal, letters). It is drawn in code and shows everywhere your team shows, including the team-card image.

@@ -13,10 +13,13 @@ MAP = json.load(open(os.path.join(HERE, 'cricsheet_map.json')))
 PLAYERS = json.load(open(os.path.join(ROOT, 'data', 'players.json')))
 
 LAST = 2026
-DECAY = 0.55            # weight lost per season back
-OUT_COST = 18.0         # runs a wicket costs a batting side (average)
+DECAY = 0.55            # bowling: weight kept per season going back
+BAT_DECAY = 0.45        # batting: recent IPL form counts most (2026 = 1, 2025 = 0.45, 2024 = 0.2, ...)
+OUT_COST = 16.0         # runs a wicket costs a batting side (average, used for the all-phase figure)
+# a dismissal costs more early in the innings (more overs and balls are lost) than at the death
+OUT_COST_PH = {'pp': 20.0, 'mid': 16.0, 'death': 9.0}
 WKT_VALUE = 18.0        # same, from the bowling side
-K_BAT, K_BAT_PH = 180.0, 90.0   # balls of "league average" mixed in
+K_BAT, K_BAT_PH = 180.0, 120.0  # balls of "league average" mixed in
 K_BOWL, K_BOWL_PH = 90.0, 48.0
 PH = ('pp', 'mid', 'death')
 
@@ -77,6 +80,8 @@ for f in glob.glob(os.path.join(SRC, '*.json')):
                 lg[y]['bw_runs'] += conc; lg[y][ph + '_bw_runs'] += conc
                 for w in dl.get('wickets', []):
                     out = w['player_out']
+                    if w['kind'] in ('retired hurt', 'retired out'):
+                        continue
                     bat[out][y]['outs'] += 1
                     bat[out][y][ph + '_outs'] += 1
                     lg[y]['outs'] += 1; lg[y][ph + '_outs'] += 1
@@ -96,6 +101,10 @@ def wt(y):
     return DECAY ** max(0, LAST - y)
 
 
+def wtb(y):
+    return BAT_DECAY ** max(0, LAST - y)
+
+
 def lgv(y, k):
     return lg[y][k]
 
@@ -104,11 +113,12 @@ def bat_rate(name, ph=None, wf=None, y0=2016):
     """runs above average per 100 balls, shrunk. returns (value, effective balls)."""
     pre = (ph + '_') if ph else ''
     K = K_BAT_PH if ph else K_BAT
+    oc = OUT_COST_PH[ph] if ph else OUT_COST
     exc = bw = 0.0
     for y, s in bat[name].items():
         if y < y0:
             continue
-        w = (wf or wt)(y)
+        w = (wf or wtb)(y)
         balls = s[pre + 'balls']
         if not balls:
             continue
@@ -116,7 +126,7 @@ def bat_rate(name, ph=None, wf=None, y0=2016):
         lp = pre if pre else 'bat_'
         lrpb = L[lp + 'runs'] / L[lp + 'balls']
         lop = L[pre + 'outs'] / L[lp + 'balls']
-        e = (s[pre + 'runs'] - lrpb * balls) - OUT_COST * (s[pre + 'outs'] - lop * balls)
+        e = (s[pre + 'runs'] - lrpb * balls) - oc * (s[pre + 'outs'] - lop * balls)
         exc += w * e; bw += w * balls
     if bw == 0:
         return 0.0, 0.0
@@ -148,9 +158,10 @@ def bowl_rate(name, ph=None, wf=None, y0=2016):
 def agg(name, key, kind):
     t = n = 0.0
     src = bat if kind == 'bat' else bowl
+    wf = wtb if kind == 'bat' else wt
     for y, s in src[name].items():
         if y >= 2016:
-            t += wt(y) * s[key]
+            t += wf(y) * s[key]
     return t
 
 
@@ -175,6 +186,11 @@ for p in PLAYERS:
     rec['pos'] = round(agg(nm, 'pos_sum', 'bat') / iw, 2) if iw else None
     rec['open_share'] = round(agg(nm, 'open_inns', 'bat') / iw, 2) if iw else 0
     rec['x25'] = round(agg(nm, 'x25', 'bat') / iw, 2) if iw else 0
+    # what his innings usually looks like: balls faced per innings in each phase (recent seasons weighted most)
+    rec['usage'] = {ph: round(agg(nm, ph + '_balls', 'bat') / iw, 1) if iw else 0 for ph in PH}
+    # raw season lines, for the "why this rating" explanation
+    rec['lines'] = [{'y': y, 'inns': int(bat[nm][y]['inns']), 'runs': int(bat[nm][y]['runs']), 'balls': int(bat[nm][y]['balls']), 'outs': int(bat[nm][y]['outs'])}
+                    for y in sorted(bat[nm]) if y >= LAST - 3 and bat[nm][y]['balls']]
     v, eb = bat_rate(nm)
     rec['bat'] = {'v': round(v, 2), 'balls': round(eb)}
     for ph in PH:
@@ -231,7 +247,7 @@ for p in PLAYERS:
 
 lg_out = {str(y): {k: round(v, 3) for k, v in lg[y].items()} for y in sorted(lg) if y >= 2016}
 json.dump({'built_from': 'cricsheet IPL ball-by-ball', 'last_season': LAST,
-           'params': {'decay': DECAY, 'out_cost': OUT_COST, 'wkt_value': WKT_VALUE},
+           'params': {'decay': DECAY, 'bat_decay': BAT_DECAY, 'out_cost_ph': OUT_COST_PH, 'out_cost': OUT_COST, 'wkt_value': WKT_VALUE},
            'league': lg_out, 'players': out},
           open(os.path.join(ROOT, 'data', 'computed.json'), 'w'), separators=(',', ':'))
 n_ipl = sum(1 for r in out.values() if r.get('ipl'))

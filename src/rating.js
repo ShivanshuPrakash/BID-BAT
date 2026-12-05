@@ -20,32 +20,62 @@ try { STATS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'sta
 let COMP = {};
 try { COMP = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'computed.json'), 'utf8')).players || {}; } catch { /* optional */ }
 const PLAYERS_RAW = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'players.json'), 'utf8')); } catch { return []; } })();
-const bat100 = (v) => Math.max(25, Math.min(92, 52 + v * 0.7));
+// Batting ratings come from "runs added per match in the slot": for each phase (powerplay, middle, death) the batter's runs above an
+// average IPL batter per 100 balls (dismissals cost runs, recent seasons count most) are multiplied by the balls a batter in that slot
+// normally faces in that phase. That total is then placed on a 0-100 scale for the role: 50 is an average batter, about 65 a good
+// regular, 75+ one of the best in the league in that role, 90+ elite. Finishers face few balls, so they need fewer runs to rate highly.
+const SLOT_BALLS = (() => { const a = [0.185, 0.17, 0.15, 0.13, 0.11, 0.09, 0.07, 0.04, 0.025, 0.015, 0.01], t = a.reduce((x, y) => x + y, 0); return a.map((v) => 120 * v / t); })();
+const SLOT_MIX = (i) => (i < 2 ? { pp: 0.55, mid: 0.4, death: 0.05 } : i === 2 ? { pp: 0.25, mid: 0.6, death: 0.15 } : i < 5 ? { pp: 0, mid: 0.7, death: 0.3 } : i < 7 ? { pp: 0, mid: 0.25, death: 0.75 } : { pp: 0, mid: 0.1, death: 0.9 });
+const GROUP_SLOTS = { opening: [0, 1], middle_order: [2, 3, 4], finishing: [5, 6, 7] };
+// [runs added per match, rating]
+const ANCHORS = {
+  opening: [[-2.5, 30], [-1, 42], [0, 52], [1, 58], [2, 64], [3, 70], [4, 76], [5, 84], [6, 90], [8, 95], [9.5, 97]],
+  middle_order: [[-2, 35], [-1, 44], [0, 52], [1, 60], [2, 68], [3, 75], [4, 82], [5, 90], [6, 95], [7, 97]],
+  finishing: [[-1, 38], [0, 50], [0.8, 58], [1.5, 66], [2, 72], [2.5, 78], [3, 84], [3.5, 90], [4.5, 96]],
+};
+const fromImpact = (g, x) => {
+  const a = ANCHORS[g];
+  if (x <= a[0][0]) return Math.max(25, a[0][1] - (a[0][0] - x) * 6);
+  for (let k = 0; k < a.length - 1; k++) if (x <= a[k + 1][0]) return a[k][1] + (a[k + 1][1] - a[k][1]) * (x - a[k][0]) / (a[k + 1][0] - a[k][0]);
+  return Math.min(98, a[a.length - 1][1] + (x - a[a.length - 1][0]) * 1.5);
+};
+const slotImpact = (bat, g) => { let t = 0; for (const i of GROUP_SLOTS[g]) for (const ph of ['pp', 'mid', 'death']) t += SLOT_BALLS[i] * SLOT_MIX(i)[ph] * (bat[ph] || 0) / 100; return t / GROUP_SLOTS[g].length; };
 const bowl100 = (v) => Math.max(25, Math.min(92, 52 + v * 18));
 const kindFromBowl = (b, type) => (/^(OB|LB|SLA|LC|LBG|SLO|OS)$/.test(b || '') || type === 'Spinner' ? 'spin' : 'pace');
+// Hand-set correction: Hardik Pandya's IPL bowling numbers undersell him, so his bowling is lifted by a fixed amount
+// (runs saved per over). His pace rating goes from 39 to 52. Batting ratings are no longer hand-set: they follow the new model below.
+const TUNE = { 'Hardik Pandya': { bowl: 0.737 } };
 for (const p of PLAYERS_RAW) {
   const c = COMP[p.id]; if (!c || !c.ipl) continue;
+  const tn = TUNE[p.name];
+  if (tn && !c._tuned) {
+    c._tuned = true;
+    for (const [kind, d] of Object.entries(tn)) for (const o of [c[kind], c.career && c.career[kind], c.recent && c.recent[kind]]) {
+      if (!o) continue; for (const k of ['v', 'pp', 'mid', 'death']) if (typeof o[k] === 'number') o[k] += d;
+    }
+  }
   const st = (STATS[p.id] = STATS[p.id] || {});
   const old = st.ratings || {}, r = { allrounder: old.allrounder };
-  // Blend: recent form (decayed by season) with the 2016-26 career. Players still active (played 2025 or later) keep
-  // credit for a long record, so a proven match winner is not dropped for a quiet spell. Retired players fade fully.
+  // Bowling: recent form (decayed by season) is blended with the 2016-26 career for players still active (played 2025 or later).
   const active = c.last >= 2025, cb = c.career.bat, cw = c.career.bowl;
   const proven = { bat: cb.v_balls >= 1500, bowl: cw.v_overs >= 150 };
-  const wB = !active || cb.v_balls < 300 ? 1 : proven.bat ? 0.45 : 0.65;
+  // batting: the weighted record already favours recent IPL seasons, so there is no separate career blend
   const wW = !active || cw.v_overs < 40 ? 1 : proven.bowl ? 0.4 : 0.65;
-  const batV = wB * c.bat.v + (1 - wB) * cb.v, bowlV = wW * c.bowl.v + (1 - wW) * cw.v;
-  const shift = batV - c.bat.v, bat = { v: batV, pp: c.bat.pp + shift, mid: c.bat.mid + shift, death: c.bat.death + shift };
+  const bowlV = wW * c.bowl.v + (1 - wW) * cw.v;
+  const bat = c.bat, batV = bat.v;
   const bb = c.bat.balls, bo = c.bowl.overs;
   const trend = (a, b, th) => (a == null || b == null ? 'flat' : a - b >= th ? 'up' : b - a >= th ? 'down' : 'flat');
   st.data = { bat_balls: bb, bowl_overs: bo, ovpm: c.ovpm, bfreq: c.bfreq, bat: c.bat, bowl: c.bowl, pos: c.pos, last: c.last, raw: c.raw, x25: c.x25,
-    career: c.career, recent: c.recent, series: c.series, proven,
-    blend: { batV, bowlV, wB, wW, batTrend: trend(c.recent.bat.v, cb.v, 10), bowlTrend: trend(c.recent.bowl.v, cw.v, 0.5), active } };
+    career: c.career, recent: c.recent, series: c.series, proven, usage: c.usage, lines: c.lines, open_share: c.open_share,
+    blend: { batV, bowlV, wB: 1, wW, batTrend: trend(c.recent.bat.v, cb.v, 10), bowlTrend: trend(c.recent.bowl.v, cw.v, 0.5), active } };
   if (bb >= 60 && c.pos != null) {
-    const o = 0.55 * bat.pp + 0.45 * bat.mid, m = 0.7 * bat.mid + 0.3 * bat.v, f = 0.6 * bat.death + 0.4 * bat.mid;
-    if (c.pos <= 3.0 || c.open_share >= 0.25) r.opening = bat100(o);
-    if (c.pos >= 1.4 && c.pos <= 6.2) r.middle_order = bat100(m);
-    if (c.pos >= 4.2) r.finishing = bat100(f);
-    if (r.opening == null && r.middle_order == null && r.finishing == null) r.middle_order = bat100(m);
+    if (c.pos <= 3.5 || c.open_share >= 0.25) r.opening = fromImpact('opening', slotImpact(bat, 'opening'));
+    if (c.pos >= 1.4 && c.pos <= 6.2) r.middle_order = fromImpact('middle_order', slotImpact(bat, 'middle_order'));
+    if (c.pos >= 4.2) r.finishing = fromImpact('finishing', slotImpact(bat, 'finishing'));
+    if (r.opening == null && r.middle_order == null && r.finishing == null) r.middle_order = fromImpact('middle_order', slotImpact(bat, 'middle_order'));
+    // a short IPL record is pulled toward average, so a few big innings cannot make a star
+    const rel = Math.min(1, Math.sqrt(bb / 300));
+    for (const k of ['opening', 'middle_order', 'finishing']) if (r[k] != null && rel < 1) r[k] = 52 + (r[k] - 52) * rel;
   } else { if (old.opening != null) r.opening = old.opening; if (old.middle_order != null) r.middle_order = old.middle_order; if (old.finishing != null) r.finishing = old.finishing; }
   if (bo >= 6 && c.ovpm * c.bfreq >= 0.6) { r[kindFromBowl(p.bowl, p.type)] = bowl100(bowlV); }
   else { if (old.pace != null && !c.bowl.overs) r.pace = old.pace; if (old.spin != null && !c.bowl.overs) r.spin = old.spin; }
@@ -54,7 +84,7 @@ for (const p of PLAYERS_RAW) {
 }
 const SHRINK = { data_high: 1, data_med: 0.95, data_low: 0.75, high: 1, medium: 0.9, low: 0.7 };   // thin data pulls a rating toward the average
 const FLOOR = 35;
-const CUTS = { S: 57.1, A: 53.1, B: 49.3 };                // calibrated on random squads (see test/calibrate.js)
+const CUTS = { S: 57.8, A: 53.4, B: 49.5 };                // calibrated on random squads (see test/calibrate.js)
 const WEIGHTS = { open: 16, mid: 18, fin: 12, depth: 8, pace: 16, spin: 10, phases: 12, balance: 8 };
 
 const OFF = { opening: { middle_order: -4, finishing: -7 }, middle_order: { opening: -6, finishing: -8 }, finishing: { middle_order: -5, opening: -12 } };
@@ -206,9 +236,79 @@ function section(key, label, score, players, pros, cons, paragraph) {
 // ---------- evidence shown under each section: real figures, overall (2016-26) vs last 3 seasons (2024-26) ----------
 const bandBat = (v) => (v >= 25 ? 'elite' : v >= 12 ? 'strong' : v >= 0 ? 'around average' : v >= -12 ? 'below average' : 'poor');
 const bandBowl = (v) => (v >= 1.2 ? 'elite' : v >= 0.5 ? 'strong' : v >= -0.3 ? 'around average' : v >= -1 ? 'below average' : 'poor');
+// ---------- "why this rating": plain sentences built from the same numbers the rating uses ----------
+const sgn1 = (v, d = 0) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d);
+const adjNote = (p) => (CUR_ADJ && CUR_ADJ.get(p.id) && CUR_BASE && CUR_BASE.has(p.id) ? [`Adjusted by your group: ${Math.round(CUR_BASE.get(p.id))} to ${Math.round(CUR_BASE.get(p.id) + CUR_ADJ.get(p.id))} (${sgn1(CUR_ADJ.get(p.id))} points). The numbers below are the original IPL record; the group agreed this change before the auction.`] : []);
+const GLBL = { opening: 'opener', middle_order: 'middle-order batter', finishing: 'finisher' };
+function whyBat(p) {
+  const d = S(p).data, r = R(p), out = adjNote(p);
+  if (!d) return [`${p.name}: very little IPL data, so the rating comes from an older researched profile and is cautious.`];
+  const lines = (d.lines || []).filter((l) => l.balls >= 30).slice(-3);
+  if (lines.length) out.push('Recent IPL seasons: ' + lines.map((l) => `${l.y}: ${l.runs} runs, strike rate ${Math.round(100 * l.runs / l.balls)}, average ${l.outs ? (l.runs / l.outs).toFixed(1) : 'not out'} (${l.outs} dismissal${l.outs === 1 ? '' : 's'})`).join('; ') + '. Average is runs divided by times out.');
+  const ph = [['pp', 'powerplay'], ['mid', 'middle overs'], ['death', 'death overs']].filter(([k]) => (d.bat[k + '_balls'] || 0) >= 40);
+  if (ph.length) out.push('Against an average IPL batter, per 100 balls (dismissals cost runs): ' + ph.map(([k, n]) => `${n} ${sgn1(d.bat[k])}`).join(', ') + '.');
+  const u = d.usage;
+  if (u && (u.pp + u.mid + u.death) > 0) out.push(`A normal innings: about ${Math.round(u.pp + u.mid + u.death)} balls (${Math.round(u.pp)} in the powerplay, ${Math.round(u.mid)} in the middle, ${Math.round(u.death)} at the death).`);
+  const roles = ['opening', 'middle_order', 'finishing'].filter((k) => r[k] != null);
+  if (roles.length) out.push('Rating by role: ' + roles.map((k) => `${GLBL[k]} ${Math.round(r[k])} (about ${sgn1(slotImpact(d.bat, k), 1)} runs per match over an average batter in that slot)`).join('; ') + '. The XI uses the role of the slot he bats in.');
+  if (d.bat_balls < 250) out.push(`Limited IPL record (${Math.round(d.bat_balls)} weighted balls), so the numbers are pulled toward average.`);
+  out.push('How it is built: recent seasons count most (this season fully, last season about 45%, the one before about 20%), so one old good or bad year matters little. 50 is an average batter, about 65 a good regular, 75 and above one of the best in that role, 90 and above elite.');
+  return out;
+}
+function whyBowl(p) {
+  const d = S(p).data, k = kindOf(p), q = k ? R(p)[k] : null, out = adjNote(p);
+  if (!d) return [`${p.name}: very little IPL data, so the rating comes from an older researched profile and is cautious.`];
+  const w = d.recent && d.recent.bowl;
+  if (w && w.overs) out.push(`Last 3 IPL seasons: ${w.mat} matches, ${Math.round(w.overs)} overs, economy ${w.econ}, ${w.wkts} wickets${w.avg ? `, bowling average ${w.avg}` : ''}.`);
+  const ph = [['pp', 'powerplay'], ['mid', 'middle overs'], ['death', 'death overs']].filter(([x]) => (d.bowl[x + '_overs'] || 0) >= 8);
+  if (ph.length) out.push('Runs saved per over against an average IPL bowler (wickets count as runs saved): ' + ph.map(([x, n]) => `${n} ${sgn1(d.bowl[x], 1)}`).join(', ') + '.');
+  if (q != null) out.push(`${k === 'spin' ? 'Spin' : 'Pace'} bowling rating ${Math.round(q)}. 50 is an average bowler, 65 a good one, 80 and above elite.`);
+  if (d.bowl_overs < 40) out.push(`Limited bowling record (${Math.round(d.bowl_overs)} weighted overs), so the rating is pulled toward average.`);
+  return out;
+}
+// ---------- group-agreed rating changes (a room can raise or lower a player by up to 10 points) ----------
+// Within withAdjust() every rating function sees the changed numbers: slot / bowling ratings move by the same amount, and the
+// per-phase run numbers that head to head uses move by the matching amount, so rankings and head to head agree.
+let CUR_ADJ = null, CUR_BASE = null;
+const ROLE_KEYS = ['opening', 'middle_order', 'finishing', 'pace', 'spin', 'allrounder'];
+function batShiftV(r, delta) {                     // runs per 100 balls that match a rating change in his main batting role
+  let g = null, best = -1;
+  for (const k of ['opening', 'middle_order', 'finishing']) if (r[k] != null && r[k] > best) { best = r[k]; g = k; }
+  if (!g) return 0;
+  const a = ANCHORS[g]; let seg = a.length - 2;
+  for (let i = 0; i < a.length - 1; i++) if (best <= a[i + 1][1]) { seg = i; break; }
+  const perRun = (a[seg + 1][1] - a[seg][1]) / (a[seg + 1][0] - a[seg][0]);          // rating points per run per match
+  let use = 0; for (const i of GROUP_SLOTS[g]) for (const ph of ['pp', 'mid', 'death']) use += SLOT_BALLS[i] * SLOT_MIX(i)[ph] / 100;
+  use /= GROUP_SLOTS[g].length;
+  return delta / perRun / use;
+}
+function withAdjust(adj, fn) {
+  if (!adj || !adj.size) return fn();
+  const saved = []; CUR_ADJ = adj; CUR_BASE = new Map();
+  try {
+    for (const [id, delta] of adj) {
+      const st = STATS[id]; if (!st || !st.ratings || !delta) continue;
+      saved.push([st, st.ratings, st.data]);
+      CUR_BASE.set(Number(id), Math.max(0, ...Object.values(st.ratings).filter((x) => x != null)));
+      const r = {}; for (const k of Object.keys(st.ratings)) r[k] = st.ratings[k] == null || !ROLE_KEYS.includes(k) ? st.ratings[k] : Math.max(20, Math.min(99, st.ratings[k] + delta));
+      const d = st.data;
+      if (d) {
+        const dv = batShiftV(st.ratings, delta), hasBowl = st.ratings.pace != null || st.ratings.spin != null, db = hasBowl ? delta / 18 : 0;
+        const sh2 = (o, x, keys) => { const n = { ...o }; for (const k of keys) if (typeof n[k] === 'number') n[k] += x; return n; };
+        st.data = { ...d, bat: sh2(d.bat, dv, ['v', 'pp', 'mid', 'death']), bowl: sh2(d.bowl, db, ['v', 'pp', 'mid', 'death']), blend: { ...d.blend, batV: d.blend.batV + dv, bowlV: d.blend.bowlV + db } };
+      }
+      st.ratings = r;
+    }
+    return fn();
+  } finally { for (const [st, ra, da] of saved) { st.ratings = ra; st.data = da; } CUR_ADJ = null; CUR_BASE = null; }
+}
+const adjDelta = (id) => (CUR_ADJ && CUR_ADJ.get(Number(id))) || 0;
+const adjustable = (id) => !!(STATS[id] && STATS[id].ratings && ROLE_KEYS.some((k) => STATS[id].ratings[k] != null));
+const baseRating = (id) => (CUR_BASE && CUR_BASE.has(Number(id)) ? Math.round(CUR_BASE.get(Number(id))) : adjustable(id) ? Math.round(Math.max(0, ...ROLE_KEYS.map((k) => STATS[id].ratings[k]).filter((x) => x != null))) : null);
+
 function evidenceFor(p, kind) {
   const d = S(p).data;
-  if (!d) return { id: p.id, name: p.name, kind, limited: true, text: `${p.name}: limited IPL data, so the rating leans on the older researched profile and is cautious.` };
+  if (!d) return { id: p.id, name: p.name, kind, limited: true, why: kind === 'bowl' ? whyBowl(p) : whyBat(p), text: `${p.name}: limited IPL data, so the rating leans on the older researched profile and is cautious.` };
   const bl = d.blend, rc = d.recent, cr = d.career;
   const bowlKind = kind === 'bowl';
   const cV = bowlKind ? cr.bowl.v : cr.bat.v, rV = bowlKind ? rc.bowl.v : rc.bat.v;
@@ -219,15 +319,25 @@ function evidenceFor(p, kind) {
   let verdict;
   if (!bl.active) verdict = 'Not active in the last two IPL seasons, so only recent form counts and his old reputation has faded.';
   else if (cSmall) verdict = rSmall ? 'Very little IPL data, so the rating is cautious.' : 'Short IPL record, rated mainly on the last 3 seasons.';
-  else if (prov && cV > (bowlKind ? 0.8 : 12) && trend === 'down') verdict = `Proven match winner over a long career. The last 3 seasons are a drop, so he is rated a little lower, but the long record keeps him high (about ${share}% of the rating is career).`;
+  else if (prov && cV > (bowlKind ? 0.8 : 12) && trend === 'down') verdict = `Proven match winner over a long career. The last 3 seasons are a drop, so he is rated a little lower, but the long record keeps him high .`;
   else if (prov && cV > (bowlKind ? 0.8 : 12)) verdict = `Proven match winner: strong over the whole career and still delivering recently.`;
   else if (trend === 'up' && !rSmall && rV < (bowlKind ? -0.3 : 0)) verdict = 'Improving on his career, but the last 3 seasons are still below the league average.';
-  else if (trend === 'up' && !rSmall) verdict = `Rising. The last 3 seasons are clearly better than his career, so current form lifts his rating${cSmall ? '' : `, though his shorter record holds it back (about ${share}% career)`}.`;
+  else if (trend === 'up' && !rSmall) verdict = `Rising. The last 3 seasons are clearly better than his career, so current form lifts his rating${cSmall ? '' : ``}.`;
   else if (trend === 'down') verdict = 'Dropping. The last 3 seasons are below his career level, so he is rated lower than his reputation.';
   else if (/below|poor/.test(band(cV)) && /below|poor/.test(band(rV))) verdict = 'Below the league average in both periods, so he is rated low for this role.';
   else verdict = cV >= (bowlKind ? 0.5 : 12) ? 'Consistent: career and recent form tell the same story.' : 'Steady, around the league level over both periods.';
+  let trendOut = trend;
+  if (!bowlKind && bl.active) {                       // batting: compare the latest season with his weighted record
+    const ser = d.series.filter((x) => x.bat != null && x.balls >= 60), lastS = ser[ser.length - 1];
+    if (lastS && lastS.y >= 2025) {
+      const diff = lastS.bat - bl.batV;
+      if (diff >= 8) { trendOut = 'up'; verdict = `${lastS.y} was better than his usual level (${sgn1(lastS.bat)} against ${sgn1(bl.batV)} runs per 100 balls), which lifts the rating.`; }
+      else if (diff <= -8) { trendOut = 'down'; verdict = `${lastS.y} was weaker than his usual level (${sgn1(lastS.bat)} against ${sgn1(bl.batV)} runs per 100 balls), which pulls the rating down.`; }
+      else { trendOut = 'flat'; verdict = `Steady: ${lastS.y} was close to his usual level (${sgn1(lastS.bat)} against ${sgn1(bl.batV)} runs per 100 balls).`; }
+    }
+  }
   const c = { bat: cr.bat, bowl: cr.bowl }, r = { bat: rc.bat, bowl: rc.bowl };
-  return { id: p.id, name: p.name, kind, rating: Math.round(bowlKind ? (R(p)[kindOf(p)] ?? 0) : bestRating(p)), verdict, trend, proven: prov,
+  return { id: p.id, name: p.name, kind, why: bowlKind ? whyBowl(p) : whyBat(p), rating: Math.round(bowlKind ? (R(p)[kindOf(p)] ?? 0) : bestRating(p)), verdict, trend: trendOut, proven: prov,
     overall: { v: cV, ...(bowlKind ? c.bowl : c.bat), band: band(cV) }, recent: { v: rV, ...(bowlKind ? r.bowl : r.bat), band: band(rV) },
     series: d.series.map((x) => ({ y: x.y, v: bowlKind ? x.bowl : x.bat })) };
 }
@@ -433,4 +543,4 @@ function rankTeams(teams, conditions) {
   return grades.map((g, i) => ({ ...g, rank: i + 1, thin_data: low(g) > 0.4 }));
 }
 const profile = (id) => STATS[id] || null;
-module.exports = { _i: { S, sh, batBase, bowlProfile, allocate, lineupOf, SLOT_GRP, evidenceFor, kindOf, bestRating }, rankTeams, gradeTeam, profile, condOf, CUTS, WEIGHTS, available: () => Object.keys(STATS).length > 0 };
+module.exports = { adjDelta, withAdjust, adjustable, baseRating, _i: { S, sh, batBase, bowlProfile, allocate, lineupOf, SLOT_GRP, evidenceFor, kindOf, bestRating }, rankTeams, gradeTeam, profile, condOf, CUTS, WEIGHTS, available: () => Object.keys(STATS).length > 0 };
