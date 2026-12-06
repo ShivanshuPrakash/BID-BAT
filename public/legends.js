@@ -55,6 +55,8 @@
       [1.05, 1.35, 1.8, 2.1].forEach((d) => { noise(ac, t + d, 0.12, 0.55, 5000, 1800, 'highpass'); kick(ac, t + d, 100, 0.5, 0.2); });
       kick(ac, t + 2.5, 60, 1, 0.8); noise(ac, t + 2.5, 1.1, 0.6, 6000, 120, 'lowpass');
     },
+    thunder: (ac, t) => { noise(ac, t, 2.6, 0.7, 900, 60, 'lowpass', 0.05); kick(ac, t + 0.1, 50, 0.9, 1.0); },
+    sword: (ac, t) => { noise(ac, t, 0.5, 0.5, 6000, 1500, 'highpass'); kick(ac, t + 0.55, 60, 1, 0.9); tone(ac, t + 0.58, 880, 1.6, 0.18, 'sine', 0.005); tone(ac, t + 0.58, 1320, 1.4, 0.1, 'sine', 0.005); noise(ac, t + 0.55, 0.9, 0.7, 4000, 150, 'lowpass'); },
     cash: (ac, t) => { tone(ac, t, 1568, 0.12, 0.14, 'sine', 0.003); tone(ac, t + 0.07, 2093, 0.22, 0.14, 'sine', 0.003); noise(ac, t, 0.06, 0.15, 7000, 4000, 'highpass'); },
     boom: (ac, t) => { noise(ac, t, 0.9, 0.5, 600, 4000, 'bandpass'); kick(ac, t + 0.9, 110, 1, 0.6); noise(ac, t + 0.9, 0.5, 0.7, 3000, 200, 'lowpass'); kick(ac, t + 1.5, 100, 1, 0.6); noise(ac, t + 1.5, 0.5, 0.6, 3000, 200, 'lowpass'); pad(ac, t + 1.8, [N.D2, N.A2], 3, 0.25, 'sawtooth', 0.4, 500); },
     clutch: (ac, t) => { for (let i = 0; i < 5; i++) { kick(ac, t + i * 0.6, 70, 0.5, 0.2); kick(ac, t + i * 0.6 + 0.16, 65, 0.4, 0.18); } tone(ac, t + 1.8, 1200, 0.1, 0.4, 'square'); noise(ac, t + 1.8, 0.2, 0.9, 5000, 800, 'highpass'); noise(ac, t + 1.85, 1.6, 0.4, 500, 3000, 'bandpass'); [0, 0.5, 1, 1.5].forEach((d, i) => { noise(ac, t + 2.2 + d, 0.6, 0.3, 4000, 300, 'bandpass'); kick(ac, t + 2.2 + d, 90, 0.5, 0.3); }); pad(ac, t + 2.2, [N.C4, N.E4, N.G4, N.C5], 3.5, 0.18, 'sawtooth', 0.15, 2200); },

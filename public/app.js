@@ -200,6 +200,7 @@ function render() {
   $('#entry').hidden = true;
   trackFeed(); trackNotices();
   if (window.kohli) window.kohli.set(!!(S.phase === 'auction' && S.step === 'bidding' && S.current && S.current.name === 'Virat Kohli'));   // his auction turns the whole screen to fire
+  if (window.kohli && window.kohli.on && S.current) window.kohli.level(S.current.bid);
   const mine = T(me);
   if (mine) setAcc(mine.color);
   const host = S.host_id === me;
@@ -648,7 +649,7 @@ function trackFeed() {
   if (c && S.step === 'bidding') {
     if (c.id !== fPrev.cur) { pushFeed('#8b90a0', `<b>${esc(c.name)}</b> is up for bidding`); fPrev.cur = c.id; fPrev.holder = c.holder_id; fPrev.bid = c.bid; fPrev.ni = c.not_interested.length; }
     else {
-      if (c.holder_id && (c.holder_id !== fPrev.holder || c.bid !== fPrev.bid) && T(c.holder_id)) { const t = T(c.holder_id); pushFeed(accentOf(t.color), `${nm(t)} bid ${money(c.bid)}`); if (window.kohli) window.kohli.bid(); fPrev.holder = c.holder_id; fPrev.bid = c.bid; }
+      if (c.holder_id && (c.holder_id !== fPrev.holder || c.bid !== fPrev.bid) && T(c.holder_id)) { const t = T(c.holder_id); pushFeed(accentOf(t.color), `${nm(t)} bid ${money(c.bid)}`); if (window.kohli) window.kohli.bid(c.bid); fPrev.holder = c.holder_id; fPrev.bid = c.bid; }
       if (c.not_interested.length > fPrev.ni) { const who = c.not_interested.map((i) => T(i)).filter(Boolean).pop(); if (who) pushFeed('#8b90a0', `${nm(who)} passed`); }
       fPrev.ni = c.not_interested.length;
     }
@@ -842,6 +843,7 @@ function thud(sold) {
 }
 
 function fireHammer(r) {
+  if (r.status === 'SOLD' && r.player.name === 'Virat Kohli' && window.kohli && !reduce() && !r._sw) { r._sw = 1; return window.kohli.sword(() => fireHammer(r)); }   // the sword comes down first
   const tm = r.status === 'SOLD' ? T(r.team_id) : null;
   const leg = tm && window.LEGENDS && LEGENDS[r.player.name];
   if (leg && !reduce()) return fireLegend(r, tm, leg);
