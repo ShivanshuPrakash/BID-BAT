@@ -12,8 +12,8 @@ const SQUAD_SIZES = [12, 15, 25];
 const BIG_JUMP = 500, BIG_LOCK = 3;   // lakh above the current price, and seconds of lock after such a bid
 const RESULT_GAP = 3.8;
 // A few players get their own, longer sold animation (see public/legends.js). Gap = animation length + 0.4 s.
-const INTRO_GAP = { 'Virat Kohli': 3.5 };
-const LEGEND_GAP = { 'Virat Kohli': 12.4, 'Jasprit Bumrah': 8.2, 'Hardik Pandya': 8.2, 'KL Rahul': 8.2, 'Rajat Patidar': 8.2, 'Bhuvneshwar Kumar': 8.2, 'Josh Hazlewood': 8.2, 'Shreyas Iyer': 8.2, 'Shubman Gill': 8.2, 'Rohit Sharma': 8.2, 'Jos Buttler': 8.2, 'MS Dhoni': 8.2 };
+const INTRO_GAP = { 'Virat Kohli': 6 };            // his crack-and-poster entrance
+const LEGEND_GAP = { 'Virat Kohli': 16, 'Jasprit Bumrah': 8.2, 'Hardik Pandya': 8.2, 'KL Rahul': 8.2, 'Rajat Patidar': 8.2, 'Bhuvneshwar Kumar': 8.2, 'Josh Hazlewood': 8.2, 'Shreyas Iyer': 8.2, 'Shubman Gill': 8.2, 'Rohit Sharma': 8.2, 'Jos Buttler': 8.2, 'MS Dhoni': 8.2 };
 const FRANCHISES = {
   CSK:  { name: 'Chennai Super Kings',         c1: '#F9CD05', c2: '#0A4DA2' },
   MI:   { name: 'Mumbai Indians',              c1: '#005DA0', c2: '#D1AB3E' },

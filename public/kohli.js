@@ -6,7 +6,8 @@
   'use strict';
   let on = false, tier = -1, cv = null, g = null, raf = 0, parts = [], lastT = 0, flying = 0, spr = null, bolt = 0, introEl = null, introT = [];
   let EW = 0, EH = 0;
-  const body = document.body, lite = () => window.__lgLite || 0;
+  const body = document.body;
+  const lite = () => 0;
   const rand = (a, b) => a + Math.random() * (b - a);
   const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const STEPS = [1000, 2000, 3000, 4000];                       // bids in lakh: 10, 20, 30, 40 Cr
@@ -14,23 +15,24 @@
   const WORDS = ['', "10 CR. THE STORM BREAKS.", '20 CR. NOBODY BLINKS.', '30 CR. UNSTOPPABLE.', '40 CR. THE KING DECIDES.'];
   
   // storm: rain on a canvas, and slow dark clouds
-  const DROPS = [90, 140, 210, 300, 420];
+  const DROPS = [50, 70, 100, 140, 190];
   const wantDrops = () => Math.round(DROPS[Math.max(0, tier)] * (lite() ? 0.5 : 1));
-  const mkp = (init) => ({ x: rand(-100, EW + 100), y: init ? rand(0, EH) : rand(-60, -5), l: rand(12, 30), v: rand(16, 28), a: rand(0.3, 0.7) });
+  const mkp = (init) => ({ x: rand(-50, EW + 50), y: init ? rand(0, EH) : rand(-30, -3), l: rand(14, 32), v: rand(16, 28) });
   function startRain() {
     if (lite() >= 2 || reduced()) return;
-    cv = document.createElement('canvas'); cv.id = 'kembers'; EW = innerWidth; EH = innerHeight; cv.width = EW; cv.height = EH; document.body.appendChild(cv); g = cv.getContext('2d');
+    cv = document.createElement('canvas'); cv.id = 'kembers'; EW = Math.ceil(innerWidth / 2); EH = Math.ceil(innerHeight / 2); cv.width = EW; cv.height = EH; document.body.appendChild(cv); g = cv.getContext('2d');
     parts = Array.from({ length: wantDrops() }, () => mkp(true));
     const frame = (now) => {
       raf = requestAnimationFrame(frame);
       if (document.hidden || now - lastT < 33) return; lastT = now;
       const k = 1 + 0.18 * Math.max(0, tier), N = wantDrops(), slant = 0.22 + 0.06 * Math.max(0, tier);
       while (parts.length < N) parts.push(mkp(false)); if (parts.length > N + 8) parts.length = N;
-      g.clearRect(0, 0, EW, EH); g.lineCap = 'round'; g.lineWidth = 1.7;
+      g.clearRect(0, 0, EW, EH); g.lineWidth = 1; g.strokeStyle = 'rgba(215,232,255,.5)'; g.beginPath();
       for (const p of parts) {
-        p.y += p.v * k; p.x += p.v * k * slant; if (p.y > EH + 20) Object.assign(p, mkp(false));
-        g.strokeStyle = `rgba(215,232,255,${p.a})`; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - p.l * slant * k, p.y - p.l * k); g.stroke();
+        p.y += p.v * k * 0.5; p.x += p.v * k * 0.5 * slant; if (p.y > EH + 10) Object.assign(p, mkp(false));
+        g.moveTo(p.x, p.y); g.lineTo(p.x - p.l * 0.5 * slant * k, p.y - p.l * 0.5 * k);
       }
+      g.stroke();
     };
     raf = requestAnimationFrame(frame);
   }
@@ -38,7 +40,7 @@
   function clouds(add) {
     const old = document.getElementById('kclouds'); if (old) old.remove();
     if (!add || lite() >= 2 || reduced()) return;
-    const d = document.createElement('div'); d.id = 'kclouds'; d.innerHTML = '<i class="c1"></i><i class="c2"></i>'; document.body.appendChild(d);
+    const d = document.createElement('div'); d.id = 'kclouds'; d.innerHTML = '<i class="c1"></i>'; document.body.appendChild(d);
   }
   // a forked bolt from the sky; also used to light the sword
   function boltPath(x0, y1, W) {
@@ -70,12 +72,12 @@
       }
       out.push({ d, w });
     };
-    const n = lite() ? 7 : 11;
+    const n = 8;
     for (let i = 0; i < n; i++) walk(cx + rand(-14, 14), cy + rand(-8, 8), (i / n) * 6.283 + rand(-0.2, 0.2), Math.max(W, H) * rand(0.45, 0.85), 1, 0);
     return out;
   }
   function posterShards(box, W, H) {                           // broken-glass pieces that fly up out of the crack and snap together
-    const cols = lite() ? 4 : 6, rows = lite() ? 5 : 8, P = [];
+    const cols = 4, rows = 6, P = [];
     for (let r = 0; r <= rows; r++) { P[r] = []; for (let c = 0; c <= cols; c++) P[r][c] = [c / cols * W + (c && c < cols ? rand(-0.35, 0.35) * W / cols : 0), r / rows * H + (r && r < rows ? rand(-0.35, 0.35) * H / rows : 0)]; }
     const tris = [];
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -88,7 +90,7 @@
       box.appendChild(s);
       const my = (t[0][1] + t[1][1] + t[2][1]) / 3 / H, mx = (t[0][0] + t[1][0] + t[2][0]) / 3 / W - 0.5;
       const dx = mx * W * rand(0.8, 2.2) + rand(-120, 120), dy = innerHeight * rand(0.5, 1.1) - my * H * 0.2;
-      anims.push(s.animate([{ transform: `translate(${dx}px,${dy}px) rotate(${rand(-160, 160)}deg) scale(${rand(0.3, 0.8)})`, opacity: 0, filter: 'brightness(3)' }, { opacity: 1, offset: 0.25 }, { transform: 'none', opacity: 1, filter: 'brightness(1)' }], { duration: rand(750, 1150), delay: (1 - my) * 520 + rand(0, 160), easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'both' }));
+      anims.push(s.animate([{ transform: `translate(${dx}px,${dy}px) rotate(${rand(-160, 160)}deg) scale(${rand(0.3, 0.8)})`, opacity: 0 }, { opacity: 1, offset: 0.25 }, { transform: 'none', opacity: 1 }], { duration: rand(750, 1150), delay: (1 - my) * 520 + rand(0, 160), easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'both' }));
     }
     return anims;
   }
@@ -108,7 +110,7 @@
     body.classList.add('kquake'); T(() => body.classList.remove('kquake'), 1700);
     try { window.playLegendSound && window.playLegendSound('kintro'); } catch (e) { /* optional */ }
     // debris falling from the crack
-    for (let i = 0; i < (lite() ? 10 : 26); i++) { const d = document.createElement('i'); d.className = 'ki-deb'; d.style.cssText = `left:${50 + rand(-12, 12)}vw;top:66vh;width:${rand(5, 16)}px;height:${rand(5, 16)}px`; el.appendChild(d);
+    for (let i = 0; i < 12; i++) { const d = document.createElement('i'); d.className = 'ki-deb'; d.style.cssText = `left:${50 + rand(-12, 12)}vw;top:66vh;width:${rand(5, 16)}px;height:${rand(5, 16)}px`; el.appendChild(d);
       d.animate([{ transform: 'translate(0,0) rotate(0)', opacity: 1 }, { transform: `translate(${rand(-45, 45)}vw,${rand(-55, -10)}vh) rotate(${rand(-300, 300)}deg)`, opacity: 1, offset: 0.45 }, { transform: `translate(${rand(-60, 60)}vw,${rand(40, 60)}vh) rotate(${rand(-500, 500)}deg)`, opacity: 0 }], { duration: rand(1400, 2200), delay: 650 + rand(0, 500), easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'both' }); }
     const pos = el.querySelector('.ki-poster'), box = el.querySelector('.ki-ph');
     T(() => { pos.style.opacity = 1; const an = posterShards(box, pw, ph); an.forEach((a) => a.play()); }, 1050);
@@ -145,8 +147,8 @@
     if (amount) level(amount);
     try { window.playLegendSound && window.playLegendSound('cash'); } catch (e) { /* optional */ }
     if (tier >= 1) shake();
-    const n = (lite() >= 2 ? 3 : lite() ? 6 : 11) + Math.max(0, tier) * 3;
-    for (let i = 0; i < n && flying < 60; i++) {
+    const n = 5 + Math.max(0, tier) * 2;
+    for (let i = 0; i < n && flying < 24; i++) {
       const el = document.createElement('i'); el.className = 'kcash'; el.textContent = '₹'; const x0 = rand(3, 94), side = Math.random() < 0.5;
       el.style.left = x0 + 'vw'; document.body.appendChild(el); flying++;
       const rise = rand(55, 105), drift = rand(-14, 14) * (side ? 1 : -1), rot = rand(-260, 260), dur = rand(1300, 2300);
@@ -177,7 +179,7 @@
       const P = crackPaths(W, H).slice(0, 8); const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('class', 'ks-crack'); sv.setAttribute('viewBox', `0 0 ${W} ${H}`);
       sv.innerHTML = P.map((p) => `<path d="${p.d.replace(/^M[\d.]+ [\d.]+/, `M${W / 2} ${gy}`)}" style="stroke-width:${rand(1.5, 3.2)}px"/>`).join(''); el.appendChild(sv);
       sv.querySelectorAll('path').forEach((p) => { const L = p.getTotalLength(); p.style.strokeDasharray = L; p.animate([{ strokeDashoffset: L }, { strokeDashoffset: 0 }], { duration: 520, easing: 'ease-out', fill: 'both' }); });
-      for (let i = 0; i < (lite() ? 10 : 26); i++) { const d = document.createElement('i'); d.className = 'ki-deb'; d.style.cssText = `left:${W / 2 + rand(-40, 40)}px;top:${gy}px;width:${rand(4, 12)}px;height:${rand(4, 12)}px`; el.appendChild(d);
+      for (let i = 0; i < 12; i++) { const d = document.createElement('i'); d.className = 'ki-deb'; d.style.cssText = `left:${W / 2 + rand(-40, 40)}px;top:${gy}px;width:${rand(4, 12)}px;height:${rand(4, 12)}px`; el.appendChild(d);
         d.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${rand(-260, 260)}px,${rand(-260, -60)}px) rotate(${rand(-300, 300)}deg)`, opacity: 1, offset: 0.45 }, { transform: `translate(${rand(-340, 340)}px,${rand(40, 160)}px) rotate(${rand(-500, 500)}deg)`, opacity: 0 }], { duration: rand(800, 1300), easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'both' }); }
     }, 1000);
     const bolt1 = setTimeout(() => { strike(W / 2, gy * 0.9, true); el.classList.add('lit'); }, 1700);

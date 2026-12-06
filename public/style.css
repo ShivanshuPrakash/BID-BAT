@@ -810,20 +810,18 @@ body.hot:after{content:"";position:fixed;inset:0;z-index:2;pointer-events:none;b
 /* ---- Virat Kohli's auction: a dark thunderstorm, white UI, stormier at every 10 Cr ---- */
 body.kohli{--kv:2.6s;--ki:.35;--g1:rgba(70,95,140,.38);--g2:rgba(20,30,55,.8);--vig:rgba(150,190,255,.28);
   --ink:#03060c;--panel:#0b1019;--panel2:#121a28;--line:rgba(200,220,255,.18);--line2:rgba(225,238,255,.42);--red:#9fb8e0;--wood:#ffffff;--acc:#f4f8ff;--acc-ink:#07101e;--tx:#f2f6ff;--mut:#97a8c4;
-  background:radial-gradient(1000px 600px at 50% -15%,var(--g1),transparent 70%),radial-gradient(900px 560px at 50% 115%,var(--g2),transparent 70%),#03060c;background-attachment:fixed}
+  background:radial-gradient(1000px 600px at 50% -15%,var(--g1),transparent 70%),radial-gradient(900px 560px at 50% 115%,var(--g2),transparent 70%),#03060c;background-repeat:no-repeat}
 body.kohli[data-kt="1"]{--kv:1.9s;--ki:.45;--g1:rgba(90,125,185,.45);--vig:rgba(170,205,255,.36);--acc:#e3efff;--line2:rgba(210,230,255,.5)}
 body.kohli[data-kt="2"]{--kv:1.3s;--ki:.55;--g1:rgba(80,160,230,.5);--g2:rgba(10,40,90,.8);--vig:rgba(120,210,255,.46);--acc:#d2f0ff;--red:#7cc8ff;--line:rgba(150,210,255,.26);--line2:rgba(190,235,255,.6);--panel:#08131f;--panel2:#0e2033;--mut:#8fb2cc}
 body.kohli[data-kt="3"]{--kv:.9s;--ki:.7;--g1:rgba(140,120,255,.5);--g2:rgba(30,20,90,.85);--vig:rgba(170,160,255,.56);--acc:#ece8ff;--red:#b3a6ff;--line:rgba(180,170,255,.3);--line2:rgba(215,208,255,.65);--panel:#0c0a1d;--panel2:#16123a;--mut:#a9a4cf}
 body.kohli[data-kt="4"]{--kv:.45s;--ki:.95;--g1:rgba(255,255,255,.3);--g2:rgba(40,30,110,.95);--vig:rgba(235,240,255,.8);--acc:#ffffff;--red:#ffffff;--line:rgba(255,255,255,.34);--line2:rgba(255,255,255,.85);--panel:#07070f;--panel2:#10101e;--tx:#fff;--mut:#c4cae0}
-body.kohli,body.kohli .lot,body.kohli .panel{transition:background .8s,border-color .8s,box-shadow .8s}
-body.kohli:before{content:"";position:fixed;inset:0;z-index:3;pointer-events:none;box-shadow:inset 0 0 160px 26px var(--vig);animation:kflick var(--kv) ease-in-out infinite alternate}
+body.kohli:before{content:"";position:fixed;inset:0;z-index:3;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,var(--vig) 130%);animation:kflick var(--kv) ease-in-out infinite alternate}
 body.kohli .lot,body.kohli .panel{border-color:var(--line2)}
-body.kohli .lot{box-shadow:0 0 calc(30px + var(--ki)*70px) color-mix(in srgb,var(--acc) 35%,transparent)}
-body.kohli[data-kt="4"] .lot{animation:kmicro .12s linear infinite}
+body.kohli .lot{box-shadow:0 0 40px color-mix(in srgb,var(--acc) 30%,transparent)}
 body.kohli .btn.pri,body.kohli .bidbtn{color:var(--acc-ink)}
 #kclouds{position:fixed;left:0;right:0;top:0;height:46vh;z-index:2;pointer-events:none;overflow:hidden;-webkit-mask-image:linear-gradient(180deg,#000 30%,transparent);mask-image:linear-gradient(180deg,#000 30%,transparent)}
 #kclouds i{position:absolute;top:-10vh;left:-30vw;width:160vw;height:100%;will-change:transform;background:radial-gradient(ellipse 22% 55% at 12% 30%,rgba(120,140,175,.55),transparent),radial-gradient(ellipse 26% 60% at 38% 20%,rgba(90,110,150,.6),transparent),radial-gradient(ellipse 24% 55% at 64% 34%,rgba(130,150,185,.5),transparent),radial-gradient(ellipse 22% 60% at 90% 22%,rgba(95,115,155,.6),transparent)}
-#kclouds .c1{opacity:.55;animation:kcl 38s linear infinite alternate}#kclouds .c2{opacity:.4;top:-4vh;animation:kcl 26s linear infinite alternate-reverse}
+#kclouds .c1{opacity:.55;animation:kcl 38s linear infinite alternate}
 @keyframes kcl{from{transform:translateX(-12vw)}to{transform:translateX(12vw)}}
 @keyframes kflick{from{opacity:calc(var(--ki) - .2)}to{opacity:1}}
 @keyframes kmicro{0%{transform:translate(0,0)}25%{transform:translate(-1.5px,1px)}50%{transform:translate(1px,-1.5px)}75%{transform:translate(-1px,-1px)}100%{transform:translate(1.5px,1px)}}
@@ -833,15 +831,15 @@ body.kohli[data-kt="4"].kshake #stage,body.kohli[data-kt="4"].kshake #topr{anima
 @keyframes kquake{0%,100%{transform:none}10%{transform:translate(-12px,8px)}20%{transform:translate(10px,-9px)}30%{transform:translate(-9px,-6px)}40%{transform:translate(9px,7px)}55%{transform:translate(-6px,4px)}70%{transform:translate(4px,-3px)}85%{transform:translate(-2px,2px)}}
 body.kquake #topr,body.kquake #stage,body.kquake #teams{animation:kquake 1.6s ease-out}
 #kembers{position:fixed;inset:0;width:100vw;height:100vh;z-index:6;pointer-events:none}
-.kcash{position:fixed;bottom:-30px;z-index:60;pointer-events:none;width:54px;height:28px;border-radius:5px;display:grid;place-items:center;font:800 16px/1 var(--disp);color:#0a1830;background:linear-gradient(135deg,#ffffff,#a9c2e8 55%,#eaf2ff);border:2px solid #7f9ccb;box-shadow:0 0 14px rgba(170,200,255,.55);will-change:transform,opacity}
+.kcash{position:fixed;bottom:-30px;z-index:60;pointer-events:none;width:54px;height:28px;border-radius:5px;display:grid;place-items:center;font:800 16px/1 var(--disp);color:#0a1830;background:linear-gradient(135deg,#ffffff,#a9c2e8 55%,#eaf2ff);border:2px solid #7f9ccb;will-change:transform,opacity}
 .kflash{position:fixed;inset:0;z-index:4;pointer-events:none;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--acc) 30%,transparent),transparent 70%);animation:kfl .45s ease-out forwards}
 @keyframes kfl{from{opacity:1}to{opacity:0}}
 .kbanner{position:fixed;left:50%;top:42%;z-index:90;pointer-events:none;width:92vw;text-align:center;font:900 clamp(30px,6.2vw,88px)/1 var(--disp);color:#fff;letter-spacing:.03em;text-shadow:0 0 24px #8fc0ff,0 0 60px #6fa5ff,0 6px 0 rgba(0,0,0,.6);-webkit-text-stroke:1.5px rgba(160,200,255,.7)}
-.kbolt{position:fixed;inset:0;z-index:7;pointer-events:none;background:rgba(225,238,255,.4);animation:kfl .5s ease-out forwards;mix-blend-mode:screen}
+.kbolt{position:fixed;inset:0;z-index:7;pointer-events:none;background:rgba(225,238,255,.4);animation:kfl .5s ease-out forwards}
 .kbolt.soft{background:rgba(160,190,255,.16)}
 .kstrike{position:fixed;inset:0;z-index:8;pointer-events:none}.kstrike svg{width:100%;height:100%}
 .kstrike path,.ks-crack path{fill:none;stroke-linecap:round;stroke-linejoin:round}
-.bl-g{stroke:rgba(110,160,255,.6);filter:blur(6px)}.bl-o{stroke:#a9cdff}.bl-w{stroke:#fff}
+.bl-g{stroke:rgba(110,160,255,.3)}.bl-o{stroke:#a9cdff}.bl-w{stroke:#fff}
 
 /* sold: the sword */
 #ksword{position:fixed;inset:0;z-index:85;overflow:hidden;cursor:pointer;transition:opacity .7s}
@@ -849,26 +847,26 @@ body.kquake #topr,body.kquake #stage,body.kquake #teams{animation:kquake 1.6s ea
 .ks-dark{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 70%,#0b1430,#02040a 70%);opacity:0;animation:ksd .5s ease-out forwards}
 @keyframes ksd{to{opacity:.95}}
 .ks-ground{position:absolute;left:0;right:0;top:80%;bottom:0;background:linear-gradient(180deg,#0e1526,#04060c);border-top:2px solid rgba(180,210,255,.35)}
-.ks-blade{position:absolute;filter:drop-shadow(0 0 16px rgba(150,190,255,.8));transform-origin:50% 92%;will-change:transform}
-#ksword.lit .ks-blade{filter:drop-shadow(0 0 34px #fff) drop-shadow(0 0 70px #7fb2ff) brightness(1.4)}
+.ks-blade{position:absolute;transform-origin:50% 92%;will-change:transform}
+#ksword.lit .ks-blade{filter:brightness(1.5)}
 .ks-ring{position:absolute;left:50%;width:40px;height:14px;margin:-7px 0 0 -20px;border-radius:50%;border:4px solid #dcebff;box-shadow:0 0 30px #8fbaff;opacity:0}
 #ksword.hit .ks-ring{animation:ksr .9s ease-out}
 @keyframes ksr{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(48,14)}}
 .ks-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 #ksword.hit .ks-flash{animation:kiflash .5s ease-out}
-.ks-crack{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.ks-crack path{stroke:#cfe3ff;filter:drop-shadow(0 0 6px #6fa5ff)}
+.ks-crack{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.ks-crack path{stroke:#cfe3ff}
 /* intro */
 #kintro{position:fixed;inset:0;z-index:80;overflow:hidden;display:grid;place-items:center;cursor:pointer;transition:opacity .6s}
 #kintro.out{opacity:0}
 .ki-dark{position:absolute;inset:0;background:#02040a;opacity:0;animation:kidk 1.1s ease-in .9s forwards}
 @keyframes kidk{to{opacity:.96}}
-.ki-glow{position:absolute;left:50%;top:66%;width:120vmax;height:120vmax;transform:translate(-50%,-50%) scale(.1);border-radius:50%;background:radial-gradient(circle,rgba(210,230,255,.85),rgba(70,110,200,.45) 28%,transparent 62%);opacity:0;animation:kigl 1.8s ease-out .5s forwards}
+.ki-glow{position:absolute;left:50%;top:66%;width:90vmax;height:90vmax;transform:translate(-50%,-50%) scale(.1);border-radius:50%;background:radial-gradient(circle,rgba(210,230,255,.85),rgba(70,110,200,.45) 28%,transparent 62%);opacity:0;animation:kigl 1.8s ease-out .5s forwards}
 @keyframes kigl{0%{opacity:0;transform:translate(-50%,-50%) scale(.05)}30%{opacity:1}100%{opacity:.55;transform:translate(-50%,-50%) scale(.5)}}
 .ki-crack{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .ki-crack path{fill:none;stroke-linecap:round;stroke-linejoin:round}
-.kc-g{stroke:rgba(110,160,255,.6);filter:blur(5px)}.kc-o{stroke:#a9cdff}.kc-w{stroke:#fff}
-.ki-poster{position:absolute;left:50%;top:50%;width:var(--pw);height:var(--ph);transform:translate(-50%,-50%);opacity:0;transition:filter .5s}
-.ki-ph{position:relative;filter:drop-shadow(0 0 28px rgba(120,170,255,.85))}
+.kc-g{stroke:rgba(110,160,255,.28)}.kc-o{stroke:#a9cdff}.kc-w{stroke:#fff}
+.ki-poster{position:absolute;left:50%;top:50%;width:var(--pw);height:var(--ph);transform:translate(-50%,-50%);opacity:0;transition:opacity .5s}
+.ki-ph{position:relative;box-shadow:0 0 50px rgba(120,170,255,.55)}
 .kshard{position:absolute;inset:0;background:url(/epic/king-poster.jpg) 0 0/100% 100% no-repeat;will-change:transform,opacity}
 .ki-deb{position:absolute;background:linear-gradient(135deg,#1a2438,#04060c);border:1px solid rgba(160,200,255,.6);will-change:transform}
 .ki-ring{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px;border-radius:50%;border:5px solid #dcebff;box-shadow:0 0 40px #6fa5ff,inset 0 0 30px #6fa5ff;opacity:0}
@@ -882,16 +880,16 @@ body.kquake #topr,body.kquake #stage,body.kquake #teams{animation:kquake 1.6s ea
 .ki-t1,.ki-t2{position:absolute;left:0;right:0;text-align:center;font-family:var(--disp);text-transform:uppercase;opacity:0;text-shadow:0 0 40px rgba(110,170,255,.95),0 6px 0 rgba(0,0,0,.65);pointer-events:none}
 .ki-t1{top:50%;margin-top:-.62em;font-weight:900;font-size:clamp(70px,18vw,230px);line-height:1;color:#fff;letter-spacing:.02em}
 .ki-t2{top:50%;margin-top:.45em;font-weight:800;font-size:clamp(30px,8vw,104px);line-height:1;color:#bcd8ff;letter-spacing:.14em}
-#kintro.txt .ki-poster{filter:brightness(.38) blur(2px)}
+#kintro.txt .ki-poster{opacity:.4!important}
 #kintro.txt .ki-t1{animation:kit1 .5s cubic-bezier(.2,1.6,.4,1) forwards}
 #kintro.txt .ki-t2{animation:kit2 .6s ease-out .45s forwards}
 @keyframes kit1{from{opacity:0;transform:scale(3.4)}to{opacity:1;transform:none}}
 @keyframes kit2{from{opacity:0;transform:translateX(-90px);letter-spacing:.4em}to{opacity:1;transform:none}}
-#kintro.zap .ki-poster{animation:kizap .5s cubic-bezier(.7,0,1,.6) forwards}
+#kintro.zap .ki-poster{animation:kizap .5s cubic-bezier(.7,0,1,.6) forwards;opacity:1!important}
 #kintro.zap .ki-t1,#kintro.zap .ki-t2{animation:kizt .5s ease-in forwards}
 #kintro.zap .ki-flash{animation:kiflash .45s ease-out}
-@keyframes kizap{0%{transform:translate(-50%,-50%);filter:brightness(1)}40%{transform:translate(-50%,-50%) scale(1.15,.04);filter:brightness(6)}100%{transform:translate(-50%,-50%) scale(0,.02);filter:brightness(10)}}
-@keyframes kizt{0%{opacity:1}40%{opacity:1;filter:brightness(5)}100%{opacity:0;transform:scale(1.4,.05)}}
+@keyframes kizap{0%{transform:translate(-50%,-50%)}40%{transform:translate(-50%,-50%) scale(1.15,.04)}100%{transform:translate(-50%,-50%) scale(0,.02)}}
+@keyframes kizt{0%{opacity:1}40%{opacity:1}100%{opacity:0;transform:scale(1.4,.05)}}
 .ki-skip{position:absolute;right:16px;bottom:12px;font:600 12px var(--body,sans-serif);color:rgba(255,255,255,.45)}
 @media(prefers-reduced-motion:reduce){body.kohli:before{animation:none}#kintro{display:none}}
 
