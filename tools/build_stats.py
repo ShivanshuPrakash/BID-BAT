@@ -13,6 +13,8 @@ MAP = json.load(open(os.path.join(HERE, 'cricsheet_map.json')))
 PLAYERS = json.load(open(os.path.join(ROOT, 'data', 'players.json')))
 
 LAST = 2026
+CUR = LAST     # the 'current' season for the player being rated (legacy players: his own last season)
+Y0 = 2016      # first season counted for him (legacy players: 2008)
 DECAY = 0.55            # bowling: weight kept per season going back
 BAT_DECAY = 0.45        # batting: recent IPL form counts most (2026 = 1, 2025 = 0.45, 2024 = 0.2, ...)
 OUT_COST = 16.0         # runs a wicket costs a batting side (average, used for the all-phase figure)
@@ -98,18 +100,19 @@ for f in glob.glob(os.path.join(SRC, '*.json')):
 
 
 def wt(y):
-    return DECAY ** max(0, LAST - y)
+    return DECAY ** max(0, CUR - y)
 
 
 def wtb(y):
-    return BAT_DECAY ** max(0, LAST - y)
+    return BAT_DECAY ** max(0, CUR - y)
 
 
 def lgv(y, k):
     return lg[y][k]
 
 
-def bat_rate(name, ph=None, wf=None, y0=2016):
+def bat_rate(name, ph=None, wf=None, y0=None):
+    y0 = Y0 if y0 is None else y0
     """runs above average per 100 balls, shrunk. returns (value, effective balls)."""
     pre = (ph + '_') if ph else ''
     K = K_BAT_PH if ph else K_BAT
@@ -133,7 +136,8 @@ def bat_rate(name, ph=None, wf=None, y0=2016):
     return 100.0 * exc / (bw + K), bw
 
 
-def bowl_rate(name, ph=None, wf=None, y0=2016):
+def bowl_rate(name, ph=None, wf=None, y0=None):
+    y0 = Y0 if y0 is None else y0
     """runs saved per over above average, shrunk. returns (value, effective overs)."""
     pre = (ph + '_') if ph else ''
     K = K_BOWL_PH if ph else K_BOWL
@@ -160,7 +164,7 @@ def agg(name, key, kind):
     src = bat if kind == 'bat' else bowl
     wf = wtb if kind == 'bat' else wt
     for y, s in src[name].items():
-        if y >= 2016:
+        if y >= Y0:
             t += wf(y) * s[key]
     return t
 
@@ -168,16 +172,24 @@ def agg(name, key, kind):
 out = {}
 for p in PLAYERS:
     pid = str(p['id'])
+    nm_ = MAP.get(pid)
+    if p.get('legacy'):
+        CUR, Y0 = p['season'], 2008
+        for dd in (bat, bowl):                        # legacy players are rated on their IPL career up to 2020 only
+            if nm_ in dd:
+                for yy in [k for k in dd[nm_] if k > 2020]: del dd[nm_][yy]
+    else:
+        CUR, Y0 = LAST, 2016
     nm = MAP.get(pid)
     if not nm or (nm not in bat and nm not in bowl):
         out[pid] = {'mapped': bool(nm), 'ipl': False}
         continue
     rec = {'mapped': True, 'ipl': True, 'cs': nm}
-    seasons = sorted(y for y in set(bat[nm]) | set(bowl[nm]) if y >= 2016)
+    seasons = sorted(y for y in set(bat[nm]) | set(bowl[nm]) if y >= Y0)
     rec['seasons'] = seasons
     rec['last'] = seasons[-1] if seasons else None
     # raw career-ish totals for the last three seasons (readable in reports)
-    r3 = lambda src, k: sum(src[nm][y][k] for y in src[nm] if y >= LAST - 2)
+    r3 = lambda src, k: sum(src[nm][y][k] for y in src[nm] if y >= CUR - 2)
     rec['raw'] = {
         'bat_balls': r3(bat, 'balls'), 'bat_runs': r3(bat, 'runs'), 'bat_outs': r3(bat, 'outs'),
         'bowl_balls': r3(bowl, 'balls'), 'bowl_runs': r3(bowl, 'runs'), 'bowl_wkts': r3(bowl, 'wkts'),
@@ -190,7 +202,7 @@ for p in PLAYERS:
     rec['usage'] = {ph: round(agg(nm, ph + '_balls', 'bat') / iw, 1) if iw else 0 for ph in PH}
     # raw season lines, for the "why this rating" explanation
     rec['lines'] = [{'y': y, 'inns': int(bat[nm][y]['inns']), 'runs': int(bat[nm][y]['runs']), 'balls': int(bat[nm][y]['balls']), 'outs': int(bat[nm][y]['outs'])}
-                    for y in sorted(bat[nm]) if y >= LAST - 3 and bat[nm][y]['balls']]
+                    for y in sorted(bat[nm]) if y >= CUR - 3 and bat[nm][y]['balls']]
     v, eb = bat_rate(nm)
     rec['bat'] = {'v': round(v, 2), 'balls': round(eb)}
     for ph in PH:
@@ -209,7 +221,7 @@ for p in PLAYERS:
     rec['dot'] = round(dd / bb, 3) if bb else None
         # ---- two windows for the report: overall (2016-26) and recent (2024-26), plain unweighted figures ----
     def window(y0):
-        ys = [y for y in range(y0, LAST + 1)]
+        ys = [y for y in range(y0, CUR + 1)]
         tb = lambda src, k: sum(src[nm][y][k] for y in ys if y in src[nm])
         W = {}
         b, r, o, inn, x25 = tb(bat, 'balls'), tb(bat, 'runs'), tb(bat, 'outs'), tb(bat, 'inns'), tb(bat, 'x25')
@@ -234,10 +246,10 @@ for p in PLAYERS:
         W['bat']['v_balls'] = int(bat_rate(nm, None, flat(0), y0)[1])
         W['bowl']['v_overs'] = round(bowl_rate(nm, None, flat(0), y0)[1], 1)
         return W
-    rec['career'] = window(2016)
-    rec['recent'] = window(2024)
+    rec['career'] = window(Y0)
+    rec['recent'] = window(CUR - 2)
     rec['series'] = []
-    for y in range(2016, LAST + 1):
+    for y in range(Y0, CUR + 1):
         bv, bb2 = bat_rate(nm, None, lambda yy, y=y: 1.0 if yy == y else 0.0, y)
         ov, oo = bowl_rate(nm, None, lambda yy, y=y: 1.0 if yy == y else 0.0, y)
         if bb2 or oo:
@@ -245,7 +257,7 @@ for p in PLAYERS:
                                   'balls': int(bb2), 'overs': round(oo, 1)})
     out[pid] = rec
 
-lg_out = {str(y): {k: round(v, 3) for k, v in lg[y].items()} for y in sorted(lg) if y >= 2016}
+lg_out = {str(y): {k: round(v, 3) for k, v in lg[y].items()} for y in sorted(lg) if y >= 2008}
 json.dump({'built_from': 'cricsheet IPL ball-by-ball', 'last_season': LAST,
            'params': {'decay': DECAY, 'bat_decay': BAT_DECAY, 'out_cost_ph': OUT_COST_PH, 'out_cost': OUT_COST, 'wkt_value': WKT_VALUE},
            'league': lg_out, 'players': out},

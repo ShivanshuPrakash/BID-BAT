@@ -238,3 +238,14 @@ Open the invite link during the auction and you wait in a waiting screen. The ho
 
 ## Team badge designer
 When you choose a custom team on the start page you can design a badge (shape, colours, pattern, symbol or animal, letters). It is drawn in code and shows everywhere your team shows, including the team-card image.
+
+## How a game runs now (host picks, waiting arena)
+1. The host creates the room, sets the purse and rules, and shares the invite link. Friends can join straight away, including while the host is choosing players.
+2. There is no picking round for friends. Only the host picks the players (by hand or by loading a saved palette).
+3. When the host presses "Done picking", everyone moves to the **waiting arena**. Friends see the full list, can wishlist players, and can type the name of a missing player. Everyone sees the request, and the host adds the player or dismisses it.
+4. Every friend presses **Ready**. The host can start the auction once all friends are ready.
+5. Settings in the waiting room: **Quick sell** on or off (off removes the button for everyone), and **Joining after the auction starts**: "I will decide each time" or "Not allowed".
+6. A friend who opens the link mid-auction waits while the host gets a pop-up. The pop-up shows the average purse of the other teams. The host can type any purse (or tap "+10 Cr"), then lets him in or says not now.
+
+## Old IPL players (till 2020)
+`data/players.json` also has 266 players who were in an IPL playing XI (8 or more matches) up to 2020 and are not in the current pool, marked `legacy: true`. Each sits on the current franchise he played most for (Delhi Daredevils = DC, Kings XI = PBKS, Deccan Chargers = SRH); players who only played for defunct teams were spread over the franchises. Their ratings come from their own IPL career up to 2020 (`tools/build_stats.py`, recency counted from their last season). Type, wicketkeeper and overseas are worked out from the data (overseas = played international cricket for a country other than India); batting hand and bowling style are not in the data. Rebuild with `python3 tools/add_legacy_players.py <ipl json> <t20 json> 8` then `python3 tools/build_stats.py <ipl json>`.

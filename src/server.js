@@ -43,9 +43,15 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server, path: '/ws' });
 
 function send(ws, obj) { if (ws.readyState === 1) ws.send(JSON.stringify(obj)); }
-function broadcast(room) {
-  const t = now();
+const bidAt = new Map();   // last bid time per team, to stop button spam
+function broadcastNow(room) {
+  const t = now(); room._bcAt = Date.now();
   for (const [pid, ws] of socks.get(room.code) || []) send(ws, { type: 'state', build: BUILD, state: room.view(pid, t) });
+}
+function broadcast(room) {                  // many bids in a burst become one update, so nobody's screen is flooded
+  const wait = 60 - (Date.now() - (room._bcAt || 0));
+  if (wait <= 0) return broadcastNow(room);
+  if (!room._bcT) room._bcT = setTimeout(() => { room._bcT = null; broadcastNow(room); }, wait);
 }
 
 function handle(room, pid, m, ws) {
@@ -57,7 +63,7 @@ function handle(room, pid, m, ws) {
     case 'back_to_lobby': return room.backToLobby(pid);
     case 'close_selection': return room.closeSelection(pid);
     case 'start_auction': return room.startAuction(pid, t);
-    case 'bid': return room.placeBid(pid, t, m.increment == null ? null : Number(m.increment), m.amount == null ? null : Number(m.amount));
+    case 'bid': { const k = room.code + pid, tt = Date.now(); if (tt - (bidAt.get(k) || 0) < 250) return; bidAt.set(k, tt); return room.placeBid(pid, t, m.increment == null ? null : Number(m.increment), m.amount == null ? null : Number(m.amount)); }
     case 'not_interested': return room.notInterestedIn(pid);
     case 'next_pool': return room.chooseNextPool(pid, String(m.pool));
     case 'pause': return room.pause(pid, t);
@@ -81,6 +87,10 @@ function handle(room, pid, m, ws) {
     case 'clear_palette': return room.clearPalette(pid);
     case 'pool_edit': return room.poolEdit(pid, ints(m.add), ints(m.remove));
     case 'ready': return room.setReady(pid, !!m.on);
+    case 'open_arena': return room.openArena(pid);
+    case 'back_to_picking': return room.backToPicking(pid);
+    case 'ask_player': return room.askPlayer(pid, m.text);
+    case 'resolve_ask': return room.resolveAsk(pid, Number(m.seq), !!m.add);
     case 'ratings_open': return room.openRatings(pid, !!m.on);
     case 'rate_propose': return room.proposeRating(pid, Number(m.player), Number(m.delta));
     case 'rate_vote': return room.voteRating(pid, Number(m.seq), !!m.yes);
@@ -88,7 +98,7 @@ function handle(room, pid, m, ws) {
     case 'rate_accept': return room.acceptSuggestion(pid, Number(m.seq));
     case 'rate_drop': return room.dropProposal(pid, Number(m.seq));
     case 'answer_join': {
-      const t = room.answerJoin(pid, Number(m.req), !!m.accept), key = room.code + ':' + Number(m.req), w = waiting.get(key);
+      const t = room.answerJoin(pid, Number(m.req), !!m.accept, m.purse == null ? null : Number(m.purse)), key = room.code + ':' + Number(m.req), w = waiting.get(key);
       waiting.delete(key);
       if (w) { if (t) w.enter(t); else send(w.ws, { type: 'declined' }); }
       return;
@@ -121,7 +131,7 @@ wss.on('connection', (ws) => {
   const enter = (r, team) => {
     room = r; pid = team.pid; waitKey = null;
     if (!socks.has(room.code)) socks.set(room.code, new Map());
-    const old = socks.get(room.code).get(pid); if (old && old !== ws) old.close();
+    const old = socks.get(room.code).get(pid); if (old && old !== ws) { send(old, { type: 'replaced' }); old.close(); }
     socks.get(room.code).set(pid, ws);
     send(ws, { type: 'joined', code: room.code, pid, token: team.token });
     broadcast(room);
@@ -150,11 +160,12 @@ wss.on('connection', (ws) => {
           pid = room.rejoin(m.token).pid;
         } else throw new GameError('Create or join a room first');
         if (!socks.has(room.code)) socks.set(room.code, new Map());
-        const old = socks.get(room.code).get(pid); if (old && old !== ws) old.close();
+        const old = socks.get(room.code).get(pid); if (old && old !== ws) { send(old, { type: 'replaced' }); old.close(); }
         socks.get(room.code).set(pid, ws);
         send(ws, { type: 'joined', code: room.code, pid, token: room.teams.get(pid).token });
         return broadcast(room);
       }
+      if (m.action === 'ping') return send(ws, { type: 'pong' });     // a ping is only answered, never broadcast to everyone
       if (ASYNC_ACTIONS.has(m.action)) {
         const r0 = room;
         handleAsync(r0, pid, m, ws).then(() => broadcast(r0)).catch((e) => send(ws, { type: 'error', message: e instanceof GameError || e.code ? e.message : 'Bad request' }));
@@ -168,6 +179,7 @@ wss.on('connection', (ws) => {
     }
     if (room) broadcast(room);
   });
+  ws.isAlive = true; ws.on('pong', () => { ws.isAlive = true; });
   ws.on('close', () => {
     if (waitKey) { const [code, id] = waitKey.split(':'); waiting.delete(waitKey); const r = rooms.get(code); if (r) { r.cancelJoin(Number(id)); broadcast(r); } return; }
     if (!room || !pid) return;
@@ -186,5 +198,6 @@ setInterval(() => {
   }
 }, 500);
 
+setInterval(() => { for (const ws of wss.clients) { if (ws.isAlive === false) { ws.terminate(); continue; } ws.isAlive = false; try { ws.ping(); } catch { /* closing */ } } }, 30000).unref();   // drop dead connections
 if (require.main === module) server.listen(PORT, '0.0.0.0', () => console.log(`BID&BAT running on http://localhost:${PORT}`));
 module.exports = { server };

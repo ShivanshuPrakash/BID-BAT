@@ -28,8 +28,8 @@ const CONDITIONS = [NORMAL, 'Dry, hard pitch (batting-friendly)', 'Dry, turning 
 const BOWL = { RF: 'Right-arm fast', RFM: 'Right-arm fast-medium', RM: 'Right-arm medium', LF: 'Left-arm fast', LFM: 'Left-arm fast-medium', LM: 'Left-arm medium',
   OB: 'Right-arm off spin', LB: 'Right-arm leg spin', SLA: 'Left-arm orthodox spin', LC: 'Left-arm wrist spin' };
 const PACE = ['RF', 'RFM', 'RM', 'LF', 'LFM', 'LM'];
-const batLabel = (p) => (p.bat === 'L' ? 'Left-hand batter' : 'Right-hand batter');
-const roleLabel = (p) => (p.type === 'Batsman' ? (p.wicketkeeper ? 'Wicketkeeper-batter' : 'Batter') : p.type === 'Bowler' ? (PACE.includes(p.bowl) ? 'Fast bowler' : 'Bowler') : p.type === 'Spinner' ? 'Spin bowler' : 'All-rounder');
+const batLabel = (p) => (p.bat === 'L' ? 'Left-hand batter' : p.bat ? 'Right-hand batter' : 'Batter');
+const roleLabel = (p) => (p.type === 'Batsman' ? (p.wicketkeeper ? 'Wicketkeeper-batter' : 'Batter') : p.type === 'Bowler' ? (PACE.includes(p.bowl) || !p.bowl ? 'Fast bowler' : 'Bowler') : p.type === 'Spinner' ? 'Spin bowler' : 'All-rounder');
 const isLegend = (p) => !!(window.LEGENDS && window.LEGENDS[p.name]);          // has a sold animation
 const isEliteOnly = (p) => !!p.photo && !isLegend(p);                          // has a card photo but no animation
 const initials = (n) => n.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
@@ -47,9 +47,11 @@ function jersey(p, c1, c2, mini) {
 }
 const kit = (p) => { const f = FR[p.team]; return f ? [f.c1, f.c2] : [null, null]; };
 const preloaded = new Set(), keep = [];
-function preloadPhotos() {                      // fetch every card photo and sold poster once, so a card never waits for its picture
+let preloadDone = false;
+function preloadPhotos() {
+  if (preloadDone || !(S && S.players && S.players.length)) return; preloadDone = true;                      // fetch every card photo and sold poster once, so a card never waits for its picture
   const urls = [];
-  for (const p of (S && S.players) || []) { if (p.photo) urls.push(p.photo); if (window.LEGENDS && window.LEGENDS[p.name] && window.LEGENDS[p.name].img) urls.push(window.LEGENDS[p.name].img); }
+  for (const p of (S && S.players) || []) { if (p.photo) urls.push(p.photo); }
   for (const u of urls) { if (preloaded.has(u)) continue; preloaded.add(u); const im = new Image(); im.decoding = 'async'; im.src = u; keep.push(im); if (im.decode) im.decode().catch(() => {}); }
 }
 function portrait(p) {
@@ -58,7 +60,7 @@ function portrait(p) {
     <div class="pcap">${esc(roleLabel(p))}</div></div>`;
 }
 function abilities(p) {
-  const bowl = p.bowl ? BOWL[p.bowl] : 'Rarely bowls', icon = p.bowl ? (PACE.includes(p.bowl) ? '⚡' : '🌀') : '–';
+  const bowl = p.bowl ? BOWL[p.bowl] : p.type === 'Spinner' ? 'Spin bowler' : p.type === 'Bowler' ? 'Pace bowler' : p.type === 'All-rounder' && p.legacy ? 'Bowls' : 'Rarely bowls', icon = p.bowl ? (PACE.includes(p.bowl) ? '⚡' : '🌀') : p.type === 'Spinner' ? '🌀' : p.type === 'Bowler' ? '⚡' : '–';
   return `<div class="abil"><div class="ab"><span class="ai">🏏</span><div><small>Batting</small><b>${batLabel(p)}</b></div></div>
     <div class="ab"><span class="ai">${icon}</span><div><small>Bowling</small><b>${bowl}</b></div></div></div>`;
 }
@@ -109,19 +111,42 @@ function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 3500); }
 const BUILD = '__BUILD__';
 let lastFirst = null, retryT = null;
+let rq = 0, lastBidClick = 0;
+let dirty = false, pongT = 0;
+function queueRender() {                                  // many updates in a burst are drawn once; nothing is drawn while the tab is hidden
+  if (document.hidden) { dirty = true; return; }
+  if (rq) return;
+  rq = requestAnimationFrame(() => { rq = 0; if (!S) return; render(); if (window.extraTrack) extraTrack(); });
+}
+function freshConnection() {                              // throw away a stale connection and rejoin: the same thing as opening the game in a new tab
+  const sv = store.get('ipl'); if (!sv || wasRemoved) return;
+  try { if (ws) { ws.onclose = null; ws.onmessage = null; ws.close(); } } catch (e) { /* already closed */ }
+  connect({ action: 'rejoin', code: sv.code, token: sv.token });
+}
+function backInTab() {                                    // the tab came back from the background (YouTube, another app...)
+  if (!S || wasLeft || wasRemoved) return;
+  if (dirty) { dirty = false; queueRender(); }
+  if (!ws || ws.readyState !== 1) return freshConnection();
+  send({ action: 'ping' }); clearTimeout(pongT); pongT = setTimeout(freshConnection, 2500);   // no answer in 2.5 s: the connection went stale
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) backInTab(); });
+window.addEventListener('online', () => { if (S && !wasLeft) freshConnection(); });
+window.addEventListener('pageshow', (e) => { if (e.persisted) backInTab(); });
 function connect(first) {
   lastFirst = first; clearTimeout(retryT); wasLeft = false;
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   ws.onopen = () => { if (typeof acct !== 'undefined' && acct.token) send({ action: 'auth', token: acct.token }); send(first); };
   ws.onmessage = (e) => {
+    clearTimeout(pongT);
     const m = JSON.parse(e.data);
+    if (m.type === 'pong') return;
     if (m.type === 'error') { toast(m.message); if (first.action === 'rejoin' && !me) { store.set('ipl', null); lastFirst = null; paintEntry(); } }
     if (window.extraMsg) extraMsg(m);
     if (m.type === 'h2h') h2got(m.result);
     if (m.type === 'removed') { wasRemoved = true; store.set('ipl', null); toast('The host removed your team from this auction.'); setTimeout(() => location.reload(), 2500); }
     if (m.type === 'joined') { me = m.pid; store.set('ipl', { code: m.code, token: m.token }); }
     if (m.type === 'state' && m.build && BUILD !== '__BUILD__' && m.build !== BUILD) return location.reload();   // this tab has an old copy of the page
-    if (m.type === 'state') { S = m.state; preloadPhotos(); if (S.phase === 'lobby') { selDraft = null; wishDraft = null; } lastRecv = Date.now(); render(); if (window.extraTrack) extraTrack(); }
+    if (m.type === 'state') { S = m.state; preloadPhotos(); if (S.phase === 'lobby') { selDraft = null; wishDraft = null; } lastRecv = Date.now(); queueRender(); }
   };
   ws.onclose = () => {
     if (wasRemoved || wasLeft) return;
@@ -199,7 +224,7 @@ const entryTeamName = () => (entry.fr === '' ? (document.getElementById('e_team'
 function render() {
   $('#entry').hidden = true;
   trackFeed(); trackNotices();
-  if (window.kohli) window.kohli.set(!!(S.phase === 'auction' && S.step === 'bidding' && S.current && S.current.name === 'Virat Kohli'));   // his auction turns the whole screen to fire
+  if (window.kohli) window.kohli.set(S.phase === 'auction' && S.step === 'bidding' && S.current ? S.current.name : null);   // his auction turns the whole screen to fire
   if (window.kohli && window.kohli.on && S.current) window.kohli.level(S.current.bid);
   const mine = T(me);
   if (mine) setAcc(mine.color);
@@ -242,7 +267,7 @@ function teamBar(c, s) {
 function stageHTML() {
   const host = S.host_id === me;
   if (S.phase === 'lobby') return lobbyHTML(host);
-  if (S.phase === 'selection') return selectionHTML(host);
+  if (S.phase === 'selection') return host ? selectionHTML(true) : (window.extraFriendSel ? extraFriendSel() : '');
   if (S.phase === 'auction') return auctionHTML(host);
   return `<div class="panel done"><h2>Auction complete</h2><p class="sub" style="margin:10px 0 16px">Final squads are below. You can still set your playing XI and trade.</p>${settingsSummary()}</div>`;
 }
@@ -262,18 +287,19 @@ function lobbyHTML(host) {
         <label class="f">Bid buttons (in ₹ lakh, 100 = 1 Cr, comma separated)<input type="text" id="s_inc" value="${esc(val('s_inc', s.increments.join(', ')))}"></label></div>
       <div class="row" style="margin-top:12px"><label class="f">Squad size<select id="s_sq">${[12, 15, 25].map((n) => `<option ${+val('s_sq', s.squad_size) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <label class="f">Max overseas per squad<input type="number" id="s_os" min="0" value="${val('s_os', s.max_overseas)}"></label>
-        <label class="f">Player selection time (seconds)<input type="number" id="s_win" min="10" value="${val('s_win', s.selection_window)}"></label></div>
+        <label class="f">Quick sell button<select id="s_qs"><option value="1" ${+val('s_qs', s.quick_sell === false ? 0 : 1) ? 'selected' : ''}>On: teams can sell a player back for half</option><option value="0" ${!+val('s_qs', s.quick_sell === false ? 0 : 1) ? 'selected' : ''}>Off</option></select></label>
+        <label class="f">Joining after the auction starts<select id="s_lj"><option value="1" ${+val('s_lj', s.late_join === false ? 0 : 1) ? 'selected' : ''}>I will decide each time</option><option value="0" ${!+val('s_lj', s.late_join === false ? 0 : 1) ? 'selected' : ''}>Not allowed</option></select></label></div>
       <div class="row" style="margin-top:12px"><label class="f">Auction order<select id="s_mix"><option value="0" ${!+val('s_mix', s.mix ? 1 : 0) ? 'selected' : ''}>Pool by pool (I choose the order)</option><option value="1" ${+val('s_mix', s.mix ? 1 : 0) ? 'selected' : ''}>Mix (all players jumbled, a surprise)</option></select></label></div>
       <div class="row" style="margin-top:12px;${+val('s_mix', s.mix ? 1 : 0) ? 'opacity:.4;pointer-events:none' : ''}">${po(0)}${po(1)}${po(2)}${po(3)}</div>
       <div class="rule"></div><h2>Match venue</h2>
       <div class="row"><label class="f">State${sel('s_st', st, Object.keys(VENUES), 'Select a state')}</label>
         <label class="f">Ground${sel('s_g', val('s_g', s.ground), grounds, st ? 'Select a ground' : 'Choose a state first', !st)}</label>
         <label class="f">Conditions${sel('s_cond', val('s_cond', s.conditions), CONDITIONS, 'Select conditions')}</label></div>
-      <div class="row" style="margin-top:20px"><button class="btn fit" data-act="savesettings">Save settings</button><button class="btn pri fit" data-act="startsel">Save and start player selection</button></div></div>`;
+      <div class="row" style="margin-top:20px"><button class="btn fit" data-act="savesettings">Save settings</button><button class="btn pri fit" data-act="startsel">Save and choose the players</button></div></div>`;
   }
   return `<div class="panel"><h2>Waiting room</h2><div class="sub">Share this code or the invite link with your friends</div><div class="code">${S.code}</div>
     <div class="invite"><input type="text" readonly value="${esc(inviteUrl(S.code))}" onfocus="this.select()"><button class="btn pri fit" data-act="copylink">Copy invite link</button></div>
-    <div class="teamlist">${teams}</div><div class="rule"></div>${settingsSummary()}${host ? '' : '<p class="sub" style="margin-top:14px">Waiting for the host to start the player selection.</p>'}</div>${form}`;
+    <div class="teamlist">${teams}</div><div class="rule"></div>${settingsSummary()}${host ? '' : '<p class="sub" style="margin-top:14px">Waiting for the host to choose the players.</p>'}</div>${form}`;
 }
 
 function selectionHTML(host) {
@@ -289,11 +315,11 @@ function selectionHTML(host) {
   const cnt = (t) => (t === 'Wishlist' ? wishDraft.size : S.players.filter((p) => selDraft.has(p.id) && (t === 'All' || p.type === t)).length);
   const tabs = ['All', ...POOLS, 'Wishlist'].map((t) => `<button class="tab ${selTab === t ? 'on' : ''}" data-act="tab" data-t="${t}">${t === 'Wishlist' ? '★ ' : ''}${t} ${cnt(t)}</button>`).join('');
   const shown = selShowAll || list.length <= 80 ? list : list.slice(0, 60);
-  const cards = shown.map((p) => `<div class="pc ${selDraft.has(p.id) ? 'on' : ''} ${wishDraft.has(p.id) ? 'wished' : ''}" data-act="pick" data-id="${p.id}"><span class="n">${isLegend(p) ? '👑 ' : isEliteOnly(p) ? '★ ' : ''}${esc(p.name)}${tags(p)}</span><span class="t">${p.team && selTeam === 'all' ? `<b class="tm">${p.team}</b> ` : ''}${p.season === 2024 ? '<b class="tm old">2024</b> ' : ''}${p.type}, ${p.bat === 'L' ? 'left' : 'right'}-hand bat${p.bowl ? ', ' + BOWL[p.bowl].toLowerCase() : ''}</span><button class="star" data-act="wish" data-id="${p.id}" title="${wishDraft.has(p.id) ? 'Remove from wishlist' : 'Add to wishlist'}" aria-label="Wishlist">${wishDraft.has(p.id) ? '★' : '☆'}</button></div>`).join('') || '<p class="sub">No player matches your search.</p>';
-  return (window.extraSelHTML ? extraSelHTML(host) : '') + `<div class="panel"><h2>Choose the players for the auction${closed ? '' : `<span class="pill" style="margin-left:auto">Time left <b id="selt">${Math.ceil(S.selection_remaining)}</b>s</span>`}</h2>
-    <p class="sub" style="margin-bottom:12px">Tick every player you want to see in the auction. Everyone's picks are combined, and a player nobody picks stays out. Tap the star to wishlist a player: you'll get an alert the moment he comes up for bidding. Only you can see your wishlist. ${closed ? `<b style="color:var(--tx)">${S.pool_size} players will go under the hammer.</b>` : `<span id="savedmsg">${selSaved ? 'Your picks are saved.' : 'Saving…'}</span>`}</p>
+  const cards = shown.map((p) => `<div class="pc ${selDraft.has(p.id) ? 'on' : ''} ${wishDraft.has(p.id) ? 'wished' : ''}" data-act="pick" data-id="${p.id}"><span class="n">${isLegend(p) ? '👑 ' : isEliteOnly(p) ? '★ ' : ''}${esc(p.name)}${tags(p)}</span><span class="t">${p.team && selTeam === 'all' ? `<b class="tm">${p.team}</b> ` : ''}${p.season === 2024 ? '<b class="tm old">2024</b> ' : ''}${p.legacy ? '<b class="tm old">till ' + p.season + '</b> ' : ''}${p.type}${p.bat ? ', ' + (p.bat === 'L' ? 'left' : 'right') + '-hand bat' : ''}${p.bowl ? ', ' + BOWL[p.bowl].toLowerCase() : ''}</span><button class="star" data-act="wish" data-id="${p.id}" title="${wishDraft.has(p.id) ? 'Remove from wishlist' : 'Add to wishlist'}" aria-label="Wishlist">${wishDraft.has(p.id) ? '★' : '☆'}</button></div>`).join('') || '<p class="sub">No player matches your search.</p>';
+  return (window.extraSelHTML ? extraSelHTML(host) : '') + `<div class="panel"><h2>${S.arena ? 'Edit the list' : 'Choose the players for the auction'}</h2>
+    <p class="sub" style="margin-bottom:12px">Tick every player you want in the auction. Only you pick the list. Friends can join while you choose, then see the list in the waiting arena and ask you for more players. Tap the star to wishlist a player: you'll get an alert the moment he comes up for bidding. ${closed ? `<b style="color:var(--tx)">${S.pool_size} players will go under the hammer.</b>` : `<span id="savedmsg">${selSaved ? 'Your picks are saved.' : 'Saving…'}</span>`}</p>
     ${closed ? '' : `<div class="tabs">${tabs}</div><div class="row selbar"><label class="f">Team squad<select id="selteam">${teamOpts}</select></label><label class="f">Search players<input type="text" id="q" placeholder="Type a name" autocomplete="off" value="${esc(val('q', ''))}"></label><button class="btn fit elite" data-act="legend" title="Players who have their own sold animation">👑 ${lAll ? 'Remove' : 'Add'} legendary players (${leg.length})</button><button class="btn fit elite" data-act="elite" title="Players who have a card photo">★ ${eAll ? 'Remove' : 'Add'} elite players (${eli.length})</button>${selTeam !== 'all' ? `<button class="btn fit" data-act="teamall">${teamPicked === teamList.length ? 'Clear this team' : `Select all ${teamList.length}`}</button><span class="sub">${teamPicked} of ${teamList.length} picked</span>` : ''}</div><div class="tabs grp">${[['all', 'All players'], ['legend', `👑 Legendary (${leg.length})`], ['elite', `★ Elite (${eli.length})`], ['star', 'Legendary + Elite']].map(([g, t]) => `<button class="tab ${selGrp === g ? 'on' : ''}" data-act="grp" data-g="${g}">${t}</button>`).join('')}</div><div class="plist">${cards}</div>${shown.length < list.length ? `<div class="row"><button class="btn fit" data-act="showall">Show all ${list.length} players</button><span class="sub">Showing ${shown.length}. Pick a team above or search to narrow the list.</span></div>` : ''}`}
-    <div class="row" style="margin-top:18px">${host ? `<button class="btn fit" data-act="backlobby">← Back to waiting room</button>${closed ? '' : '<button class="btn fit" data-act="closesel">Close selection now</button>'}<button class="btn pri fit" data-act="startauc">Start the auction</button>` : '<span class="sub">The host will start the auction.</span>'}</div></div>`;
+    <div class="row" style="margin-top:18px">${S.arena ? '<button class="btn fit" data-act="backpick">← Back to picking</button><button class="btn pri fit" data-act="startauc">Start the auction</button>' : `<button class="btn fit" data-act="backlobby">← Back to waiting room</button><button class="btn pri fit" data-act="openarena">Done picking: open the waiting arena</button>`}</div></div>`;
 }
 
 function bidState() {
@@ -462,7 +488,7 @@ function xcard(p, ctx, st, i, which) {
       <button class="xbtn" data-act="xrm" data-id="${p.id}" title="Move to bench" aria-label="Move to bench">✕</button>`;
   else if (ctx === 'bench') act = `<button class="xbtn imp wide" data-act="ximp" data-id="${p.id}" title="Impact player if you bat first" aria-label="Impact player if you bat first">⚡ Bat</button><button class="xbtn imp wide" data-act="ximp2" data-id="${p.id}" title="Impact player if you bowl first" aria-label="Impact player if you bowl first">⚡ Bowl</button>`;
   else act = `<button class="xbtn" data-act="ximprm" data-w="${which || 1}" data-id="${p.id}" title="Remove from the impact slot" aria-label="Remove from the impact slot">✕</button>`;
-  if (S.phase === 'auction') { const arm = qsArm === p.id, back = Math.floor(p.price / 2); act += `<button class="xbtn qs ${arm ? 'arm wide' : ''}" data-act="qsell" data-id="${p.id}" title="Quick sell: get ${money(back)} back and he returns to the auction" aria-label="Quick sell">${arm ? `Sell for ${money(back)}?` : '💰'}</button>`; }
+  if (S.phase === 'auction' && S.settings.quick_sell !== false) { const arm = qsArm === p.id, back = Math.floor(p.price / 2); act += `<button class="xbtn qs ${arm ? 'arm wide' : ''}" data-act="qsell" data-id="${p.id}" title="Quick sell: get ${money(back)} back and he returns to the auction" aria-label="Quick sell">${arm ? `Sell for ${money(back)}?` : '💰'}</button>`; }
   return `<div class="xc ${ctx} ${pop}" draggable="true" data-pid="${p.id}" ${ctx === 'bench' ? `data-act="xadd" data-id="${p.id}"` : ''}>
     ${ctx === 'xi' ? `<span class="xn">${i + 1}</span>` : `<span class="xico">${roleIcon(p)}</span>`}
     <div class="xm"><b>${esc(p.name)}${tag}</b><small>${ctx === 'xi' ? `<b class="xpos">${POS[i]}</b> ` + roleIcon(p) + ' ' : ''}${sub}</small></div>
@@ -704,6 +730,7 @@ const hideWishFx = () => $('#wishfx').classList.remove('on');
 // ---------- ambient floodlights + drifting dust ----------
 const fxBusy = () => { const f = document.getElementById('fx'); return !!(f && f.classList.contains('lgon')); };   // the dust stays still while a legend animation plays
 function startDust() {
+  return;   // the drifting dust is switched off: it cost a lot of drawing time for no gameplay value
   const cv = $('#dust'); if (!cv || reduce()) return;
   const x = cv.getContext('2d'); let W = 0, H = 0, col = '124,140,255';
   const P = Array.from({ length: Math.min(46, (navigator.hardwareConcurrency || 4) <= 4 ? 18 : 30) }, () => ({ x: Math.random(), y: Math.random(), r: .6 + Math.random() * 1.8, v: .015 + Math.random() * .05, ph: Math.random() * 6.28, a: .12 + Math.random() * .28 }));
@@ -843,33 +870,16 @@ function thud(sold) {
 }
 
 function fireHammer(r) {
-  if (r.status === 'SOLD' && r.player.name === 'Virat Kohli' && window.kohli && !reduce() && !r._sw) { r._sw = 1; return window.kohli.sword(() => fireHammer(r)); }   // the sword comes down first
-  const tm = r.status === 'SOLD' ? T(r.team_id) : null;
-  const leg = tm && window.LEGENDS && LEGENDS[r.player.name];
-  if (leg && !reduce()) return fireLegend(r, tm, leg);
-  const epic = tm && EPIC[r.player.name];
-  if (tm && !reduce() && (epic || (tm.franchise && FR[tm.franchise]))) return fireFranchise(r, tm, epic);
-  const sold = r.status === 'SOLD', t = sold ? T(r.team_id) : null, col = t ? accentOf(t.color) : '#9aa0b4', fx = $('#fx'), rm = reduce();
-  clearInterval(fireHammer.a); clearTimeout(fireHammer.b); clearTimeout(fireHammer.c);
+  // one light stamp for every sale: text only, no canvas, no particles
+  const SOLD_PIC = { 'Suresh Raina': '/epic/suresh-raina.jpg' };
+  const sold = r.status === 'SOLD', t = sold ? T(r.team_id) : null, col = t ? accentOf(t.color) : '#9aa0b4', fx = $('#fx'), king = sold && r.player.name === 'Virat Kohli', alien = sold && r.player.name === 'AB de Villiers';
+  clearTimeout(fireHammer.b); clearTimeout(fireHammer.c);
   fx.className = sold ? '' : 'unsold';
-  fx.innerHTML = `<div class="fx-stage" style="--fc:${col}"><div class="fx-stamp"><div class="w">${sold ? 'Sold' : 'Unsold'}</div><div class="n">${esc(r.player.name)}</div>
-    ${sold && t ? `<div class="p">${badge(t, 'sm')}<span>${esc(r.team)} for ${money(r.price)}</span></div>` : ''}</div>
-    <div class="fx-g" id="fxg">${GAVEL}<div class="fx-ring" id="fxr"></div></div></div>`;
-  fx.classList.add('on');
-  fireHammer.a = setTimeout(() => {
-    thud(sold);
-    if (rm) return;
-    const g = document.getElementById('fxg'); if (!g) return;
-    g.classList.add('shake'); document.getElementById('fxr').classList.add('go');
-    if (sold) for (let i = 0; i < 38; i++) {
-      const p = document.createElement('i'), ang = (-170 + Math.random() * 160) * Math.PI / 180, dist = 110 + Math.random() * 230;
-      p.className = 'fx-p'; p.style.background = [col, col, '#ecebe4', '#c19257'][i % 4];
-      p.style.setProperty('--dx', Math.cos(ang) * dist + 'px'); p.style.setProperty('--dy', Math.sin(ang) * dist + 60 * Math.random() + 'px'); p.style.setProperty('--rot', (Math.random() * 720 - 360) + 'deg');
-      p.style.animationDelay = Math.random() * 0.06 + 's'; g.appendChild(p);
-    }
-  }, rm ? 0 : 780);
-  fireHammer.b = setTimeout(() => fx.classList.add('out'), 2650);
-  fireHammer.c = setTimeout(() => { fx.className = ''; fx.innerHTML = ''; }, 3000);
+  fx.innerHTML = `<div class="fx-stage" style="--fc:${col}"><div class="fx-stamp">${sold && SOLD_PIC[r.player.name] ? `<img class="fx-pic" src="${SOLD_PIC[r.player.name]}" alt="">` : ''}<div class="w">${sold ? (king ? 'Sold! The King' : alien ? 'Sold! The Alien' : 'Sold') : 'Unsold'}</div><div class="n">${esc(r.player.name)}</div>
+    ${sold && t ? `<div class="p">${badge(t, 'sm')}<span>${esc(r.team)} for ${money(r.price)}</span></div>` : ''}</div></div>`;
+  fx.classList.add('on'); thud(sold);
+  fireHammer.b = setTimeout(() => fx.classList.add('out'), 2300);
+  fireHammer.c = setTimeout(() => { fx.className = ''; fx.innerHTML = ''; }, 2700);
 }
 
 function copyText(txt) {
@@ -1216,7 +1226,7 @@ const toggle = (set, id) => (set.has(id) ? set.delete(id) : set.add(id));
 function readSettings() {
   return { purse: Math.round(parseFloat(el$('s_purse').value) * 100), base_price: Math.round(parseFloat(el$('s_base').value) * 100), bid_timer: +el$('s_timer').value,
     increments: el$('s_inc').value.split(',').map((x) => +x.trim()).filter((x) => x > 0), squad_size: +el$('s_sq').value, max_overseas: +el$('s_os').value,
-    selection_window: +el$('s_win').value, mix: el$('s_mix').value === '1', pool_order: [0, 1, 2, 3].map((i) => el$('p' + i).value), state: el$('s_st').value, ground: el$('s_g').value, conditions: el$('s_cond').value };
+    quick_sell: el$('s_qs').value === '1', late_join: el$('s_lj').value === '1', mix: el$('s_mix').value === '1', pool_order: [0, 1, 2, 3].map((i) => el$('p' + i).value), state: el$('s_st').value, ground: el$('s_g').value, conditions: el$('s_cond').value };
 }
 
 document.addEventListener('click', (e) => {
@@ -1247,7 +1257,7 @@ document.addEventListener('click', (e) => {
       if (!confirm('Go to the home screen? Your team stays in the room and you can rejoin from the home screen.')) return;
       wasLeft = true; try { sessionStorage.setItem('iplhome', '1'); } catch {}
       clearTimeout(retryT); if (ws) ws.close();
-      if (window.kohli) window.kohli.set(false);
+      if (window.kohli) window.kohli.set(null);
       S = null; me = null; for (const k of ['topr', 'stage', 'teams', 'xi', 'trade']) { cache[k] = null; document.getElementById(k).innerHTML = ''; }
       document.body.classList.remove('live', 'hot'); paintEntry(); $('#entry').hidden = false; window.scrollTo(0, 0); return;
     }
@@ -1278,7 +1288,8 @@ document.addEventListener('click', (e) => {
     }
     case 'wishx': return hideWishFx();
     case 'backlobby': selDraft = null; wishDraft = null; cache.stage = null; return send({ action: 'back_to_lobby' });
-    case 'closesel': return send({ action: 'close_selection' });
+    case 'openarena': { selDraft && send({ action: 'select_players', ids: [...selDraft], wish: [...wishDraft] }); return setTimeout(() => send({ action: 'open_arena' }), 200); }
+    case 'backpick': selDraft = null; wishDraft = null; cache.stage = null; return send({ action: 'back_to_picking' });
     case 'startauc': return send({ action: 'start_auction' });
     case 'rkmore': return openRk(el.dataset.t, el.dataset.k);
     case 'h2h': return openH2H();
@@ -1299,7 +1310,7 @@ document.addEventListener('click', (e) => {
     case 'endauc':
       if (!endArm) { endArm = true; clearTimeout(endT); endT = setTimeout(() => { endArm = false; if (S) render(); }, 4000); return render(); }
       endArm = false; clearTimeout(endT); return send({ action: 'end_auction' });
-    case 'bid': return send({ action: 'bid', increment: el.dataset.inc ? +el.dataset.inc : null });
+    case 'bid': { const tn = Date.now(); if (tn - (lastBidClick || 0) < 300) return; lastBidClick = tn; return send({ action: 'bid', increment: el.dataset.inc ? +el.dataset.inc : null }); }
     case 'pass': return send({ action: 'not_interested' });
     case 'xup': return lineupShift(id, -1);
     case 'xdn': return lineupShift(id, 1);

@@ -173,6 +173,7 @@ input[type=color]{width:48px;height:42px;border:1px solid var(--line2);backgroun
 .fx-stage{display:flex;flex-direction:column;align-items:center;width:min(560px,92vw)}
 .fx-stamp{text-align:center;opacity:0;animation:slam .5s cubic-bezier(.2,1.5,.4,1) .78s forwards}
 .fx-stamp .w{font:900 clamp(84px,17vw,150px)/.85 var(--disp);text-transform:uppercase;color:var(--fc);letter-spacing:.02em;text-shadow:0 0 60px color-mix(in srgb,var(--fc) 45%,transparent)}
+.fx-pic{display:block;margin:0 auto 10px;height:min(34vh,300px);width:auto;border-radius:12px;box-shadow:0 0 0 3px var(--fc)}
 .fx-stamp .n{font:800 clamp(24px,4.4vw,38px)/1.1 var(--disp);text-transform:uppercase;margin-top:12px}
 .fx-stamp .p{display:inline-flex;align-items:center;gap:12px;margin-top:10px;font:700 clamp(20px,3.6vw,28px)/1 var(--disp);letter-spacing:.03em}
 @keyframes slam{0%{opacity:0;transform:scale(2.6) rotate(-9deg)}100%{opacity:1;transform:scale(1) rotate(-3deg)}}
@@ -807,91 +808,44 @@ body.hot:after{content:"";position:fixed;inset:0;z-index:2;pointer-events:none;b
 .tlog p{margin:0}.tlog p.mine{color:var(--mut)}
 .rmsg{flex-basis:100%;margin-top:6px}
 
-/* ---- Virat Kohli's auction: a dark thunderstorm, white UI, stormier at every 10 Cr ---- */
-body.kohli{--kv:2.6s;--ki:.35;--g1:rgba(70,95,140,.38);--g2:rgba(20,30,55,.8);--vig:rgba(150,190,255,.28);
+/* ---- Virat Kohli's auction: a dark storm colour scheme, white UI, new colours at every 10 Cr (colours only, no animation) ---- */
+body.kohli{--g1:rgba(70,95,140,.38);--g2:rgba(20,30,55,.8);--vig:rgba(150,190,255,.28);
   --ink:#03060c;--panel:#0b1019;--panel2:#121a28;--line:rgba(200,220,255,.18);--line2:rgba(225,238,255,.42);--red:#9fb8e0;--wood:#ffffff;--acc:#f4f8ff;--acc-ink:#07101e;--tx:#f2f6ff;--mut:#97a8c4;
   background:radial-gradient(1000px 600px at 50% -15%,var(--g1),transparent 70%),radial-gradient(900px 560px at 50% 115%,var(--g2),transparent 70%),#03060c;background-repeat:no-repeat}
-body.kohli[data-kt="1"]{--kv:1.9s;--ki:.45;--g1:rgba(90,125,185,.45);--vig:rgba(170,205,255,.36);--acc:#e3efff;--line2:rgba(210,230,255,.5)}
-body.kohli[data-kt="2"]{--kv:1.3s;--ki:.55;--g1:rgba(80,160,230,.5);--g2:rgba(10,40,90,.8);--vig:rgba(120,210,255,.46);--acc:#d2f0ff;--red:#7cc8ff;--line:rgba(150,210,255,.26);--line2:rgba(190,235,255,.6);--panel:#08131f;--panel2:#0e2033;--mut:#8fb2cc}
-body.kohli[data-kt="3"]{--kv:.9s;--ki:.7;--g1:rgba(140,120,255,.5);--g2:rgba(30,20,90,.85);--vig:rgba(170,160,255,.56);--acc:#ece8ff;--red:#b3a6ff;--line:rgba(180,170,255,.3);--line2:rgba(215,208,255,.65);--panel:#0c0a1d;--panel2:#16123a;--mut:#a9a4cf}
-body.kohli[data-kt="4"]{--kv:.45s;--ki:.95;--g1:rgba(255,255,255,.3);--g2:rgba(40,30,110,.95);--vig:rgba(235,240,255,.8);--acc:#ffffff;--red:#ffffff;--line:rgba(255,255,255,.34);--line2:rgba(255,255,255,.85);--panel:#07070f;--panel2:#10101e;--tx:#fff;--mut:#c4cae0}
-body.kohli:before{content:"";position:fixed;inset:0;z-index:3;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,var(--vig) 130%);animation:kflick var(--kv) ease-in-out infinite alternate}
+body.kohli[data-kt="1"]{--g1:rgba(90,125,185,.45);--vig:rgba(170,205,255,.36);--acc:#e3efff;--line2:rgba(210,230,255,.5)}
+body.kohli[data-kt="2"]{--g1:rgba(80,160,230,.5);--g2:rgba(10,40,90,.8);--vig:rgba(120,210,255,.46);--acc:#d2f0ff;--red:#7cc8ff;--line:rgba(150,210,255,.26);--line2:rgba(190,235,255,.6);--panel:#08131f;--panel2:#0e2033;--mut:#8fb2cc}
+body.kohli[data-kt="3"]{--g1:rgba(140,120,255,.5);--g2:rgba(30,20,90,.85);--vig:rgba(170,160,255,.56);--acc:#ece8ff;--red:#b3a6ff;--line:rgba(180,170,255,.3);--line2:rgba(215,208,255,.65);--panel:#0c0a1d;--panel2:#16123a;--mut:#a9a4cf}
+body.kohli[data-kt="4"]{--g1:rgba(255,255,255,.3);--g2:rgba(40,30,110,.95);--vig:rgba(235,240,255,.8);--acc:#ffffff;--red:#ffffff;--line:rgba(255,255,255,.34);--line2:rgba(255,255,255,.85);--panel:#07070f;--panel2:#10101e;--tx:#fff;--mut:#c4cae0}
 body.kohli .lot,body.kohli .panel{border-color:var(--line2)}
-body.kohli .lot{box-shadow:0 0 40px color-mix(in srgb,var(--acc) 30%,transparent)}
 body.kohli .btn.pri,body.kohli .bidbtn{color:var(--acc-ink)}
-#kclouds{position:fixed;left:0;right:0;top:0;height:46vh;z-index:2;pointer-events:none;overflow:hidden;-webkit-mask-image:linear-gradient(180deg,#000 30%,transparent);mask-image:linear-gradient(180deg,#000 30%,transparent)}
-#kclouds i{position:absolute;top:-10vh;left:-30vw;width:160vw;height:100%;will-change:transform;background:radial-gradient(ellipse 22% 55% at 12% 30%,rgba(120,140,175,.55),transparent),radial-gradient(ellipse 26% 60% at 38% 20%,rgba(90,110,150,.6),transparent),radial-gradient(ellipse 24% 55% at 64% 34%,rgba(130,150,185,.5),transparent),radial-gradient(ellipse 22% 60% at 90% 22%,rgba(95,115,155,.6),transparent)}
-#kclouds .c1{opacity:.55;animation:kcl 38s linear infinite alternate}
-@keyframes kcl{from{transform:translateX(-12vw)}to{transform:translateX(12vw)}}
-@keyframes kflick{from{opacity:calc(var(--ki) - .2)}to{opacity:1}}
-@keyframes kmicro{0%{transform:translate(0,0)}25%{transform:translate(-1.5px,1px)}50%{transform:translate(1px,-1.5px)}75%{transform:translate(-1px,-1px)}100%{transform:translate(1.5px,1px)}}
-@keyframes kshk{0%,100%{transform:none}12%{transform:translate(-9px,5px) rotate(-.3deg)}28%{transform:translate(8px,-6px) rotate(.3deg)}44%{transform:translate(-6px,-4px)}60%{transform:translate(5px,5px)}80%{transform:translate(-3px,2px)}}
-body.kshake #stage,body.kshake #topr{animation:kshk .5s cubic-bezier(.3,.7,.4,1);}
-body.kohli[data-kt="4"].kshake #stage,body.kohli[data-kt="4"].kshake #topr{animation-duration:.6s}
-@keyframes kquake{0%,100%{transform:none}10%{transform:translate(-12px,8px)}20%{transform:translate(10px,-9px)}30%{transform:translate(-9px,-6px)}40%{transform:translate(9px,7px)}55%{transform:translate(-6px,4px)}70%{transform:translate(4px,-3px)}85%{transform:translate(-2px,2px)}}
-body.kquake #topr,body.kquake #stage,body.kquake #teams{animation:kquake 1.6s ease-out}
-#kembers{position:fixed;inset:0;width:100vw;height:100vh;z-index:6;pointer-events:none}
-.kcash{position:fixed;bottom:-30px;z-index:60;pointer-events:none;width:54px;height:28px;border-radius:5px;display:grid;place-items:center;font:800 16px/1 var(--disp);color:#0a1830;background:linear-gradient(135deg,#ffffff,#a9c2e8 55%,#eaf2ff);border:2px solid #7f9ccb;will-change:transform,opacity}
-.kflash{position:fixed;inset:0;z-index:4;pointer-events:none;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--acc) 30%,transparent),transparent 70%);animation:kfl .45s ease-out forwards}
-@keyframes kfl{from{opacity:1}to{opacity:0}}
-.kbanner{position:fixed;left:50%;top:42%;z-index:90;pointer-events:none;width:92vw;text-align:center;font:900 clamp(30px,6.2vw,88px)/1 var(--disp);color:#fff;letter-spacing:.03em;text-shadow:0 0 24px #8fc0ff,0 0 60px #6fa5ff,0 6px 0 rgba(0,0,0,.6);-webkit-text-stroke:1.5px rgba(160,200,255,.7)}
-.kbolt{position:fixed;inset:0;z-index:7;pointer-events:none;background:rgba(225,238,255,.4);animation:kfl .5s ease-out forwards}
-.kbolt.soft{background:rgba(160,190,255,.16)}
-.kstrike{position:fixed;inset:0;z-index:8;pointer-events:none}.kstrike svg{width:100%;height:100%}
-.kstrike path,.ks-crack path{fill:none;stroke-linecap:round;stroke-linejoin:round}
-.bl-g{stroke:rgba(110,160,255,.3)}.bl-o{stroke:#a9cdff}.bl-w{stroke:#fff}
-
-/* sold: the sword */
-#ksword{position:fixed;inset:0;z-index:85;overflow:hidden;cursor:pointer;transition:opacity .7s}
-#ksword.out{opacity:0}
-.ks-dark{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 70%,#0b1430,#02040a 70%);opacity:0;animation:ksd .5s ease-out forwards}
-@keyframes ksd{to{opacity:.95}}
-.ks-ground{position:absolute;left:0;right:0;top:80%;bottom:0;background:linear-gradient(180deg,#0e1526,#04060c);border-top:2px solid rgba(180,210,255,.35)}
-.ks-blade{position:absolute;transform-origin:50% 92%;will-change:transform}
-#ksword.lit .ks-blade{filter:brightness(1.5)}
-.ks-ring{position:absolute;left:50%;width:40px;height:14px;margin:-7px 0 0 -20px;border-radius:50%;border:4px solid #dcebff;box-shadow:0 0 30px #8fbaff;opacity:0}
-#ksword.hit .ks-ring{animation:ksr .9s ease-out}
-@keyframes ksr{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(48,14)}}
-.ks-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
-#ksword.hit .ks-flash{animation:kiflash .5s ease-out}
-.ks-crack{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.ks-crack path{stroke:#cfe3ff}
-/* intro */
-#kintro{position:fixed;inset:0;z-index:80;overflow:hidden;display:grid;place-items:center;cursor:pointer;transition:opacity .6s}
-#kintro.out{opacity:0}
-.ki-dark{position:absolute;inset:0;background:#02040a;opacity:0;animation:kidk 1.1s ease-in .9s forwards}
-@keyframes kidk{to{opacity:.96}}
-.ki-glow{position:absolute;left:50%;top:66%;width:90vmax;height:90vmax;transform:translate(-50%,-50%) scale(.1);border-radius:50%;background:radial-gradient(circle,rgba(210,230,255,.85),rgba(70,110,200,.45) 28%,transparent 62%);opacity:0;animation:kigl 1.8s ease-out .5s forwards}
-@keyframes kigl{0%{opacity:0;transform:translate(-50%,-50%) scale(.05)}30%{opacity:1}100%{opacity:.55;transform:translate(-50%,-50%) scale(.5)}}
-.ki-crack{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.ki-crack path{fill:none;stroke-linecap:round;stroke-linejoin:round}
-.kc-g{stroke:rgba(110,160,255,.28)}.kc-o{stroke:#a9cdff}.kc-w{stroke:#fff}
-.ki-poster{position:absolute;left:50%;top:50%;width:var(--pw);height:var(--ph);transform:translate(-50%,-50%);opacity:0;transition:opacity .5s}
-.ki-ph{position:relative;box-shadow:0 0 50px rgba(120,170,255,.55)}
-.kshard{position:absolute;inset:0;background:url(/epic/king-poster.jpg) 0 0/100% 100% no-repeat;will-change:transform,opacity}
-.ki-deb{position:absolute;background:linear-gradient(135deg,#1a2438,#04060c);border:1px solid rgba(160,200,255,.6);will-change:transform}
-.ki-ring{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px;border-radius:50%;border:5px solid #dcebff;box-shadow:0 0 40px #6fa5ff,inset 0 0 30px #6fa5ff;opacity:0}
-#kintro.beat .ki-ring{animation:kiring .9s ease-out}
-@keyframes kiring{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(95)}}
-#kintro.beat .ki-poster{animation:kibeat .6s ease-out}
-@keyframes kibeat{0%{transform:translate(-50%,-50%) scale(1)}25%{transform:translate(-50%,-50%) scale(1.07)}100%{transform:translate(-50%,-50%) scale(1)}}
-.ki-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
-#kintro.beat .ki-flash{animation:kiflash .5s ease-out}
-@keyframes kiflash{0%{opacity:.85}100%{opacity:0}}
-.ki-t1,.ki-t2{position:absolute;left:0;right:0;text-align:center;font-family:var(--disp);text-transform:uppercase;opacity:0;text-shadow:0 0 40px rgba(110,170,255,.95),0 6px 0 rgba(0,0,0,.65);pointer-events:none}
-.ki-t1{top:50%;margin-top:-.62em;font-weight:900;font-size:clamp(70px,18vw,230px);line-height:1;color:#fff;letter-spacing:.02em}
-.ki-t2{top:50%;margin-top:.45em;font-weight:800;font-size:clamp(30px,8vw,104px);line-height:1;color:#bcd8ff;letter-spacing:.14em}
-#kintro.txt .ki-poster{opacity:.4!important}
-#kintro.txt .ki-t1{animation:kit1 .5s cubic-bezier(.2,1.6,.4,1) forwards}
-#kintro.txt .ki-t2{animation:kit2 .6s ease-out .45s forwards}
-@keyframes kit1{from{opacity:0;transform:scale(3.4)}to{opacity:1;transform:none}}
-@keyframes kit2{from{opacity:0;transform:translateX(-90px);letter-spacing:.4em}to{opacity:1;transform:none}}
-#kintro.zap .ki-poster{animation:kizap .5s cubic-bezier(.7,0,1,.6) forwards;opacity:1!important}
-#kintro.zap .ki-t1,#kintro.zap .ki-t2{animation:kizt .5s ease-in forwards}
-#kintro.zap .ki-flash{animation:kiflash .45s ease-out}
-@keyframes kizap{0%{transform:translate(-50%,-50%)}40%{transform:translate(-50%,-50%) scale(1.15,.04)}100%{transform:translate(-50%,-50%) scale(0,.02)}}
-@keyframes kizt{0%{opacity:1}40%{opacity:1}100%{opacity:0;transform:scale(1.4,.05)}}
-.ki-skip{position:absolute;right:16px;bottom:12px;font:600 12px var(--body,sans-serif);color:rgba(255,255,255,.45)}
-@media(prefers-reduced-motion:reduce){body.kohli:before{animation:none}#kintro{display:none}}
+/* ---- AB de Villiers' auction: a dark alien green/violet scheme, new colours at every 10 Cr (colours only, no animation) ---- */
+body.abd{--g1:rgba(30,140,110,.38);--g2:rgba(15,40,40,.8);--vig:rgba(80,255,190,.28);
+  --ink:#020a08;--panel:#08130f;--panel2:#0e211a;--line:rgba(150,255,210,.18);--line2:rgba(190,255,230,.42);--red:#6ff0b8;--wood:#ffffff;--acc:#e6fff4;--acc-ink:#02140d;--tx:#effff8;--mut:#8fc4b0;
+  background:radial-gradient(1000px 600px at 50% -15%,var(--g1),transparent 70%),radial-gradient(900px 560px at 50% 115%,var(--g2),transparent 70%),#020a08;background-repeat:no-repeat}
+body.abd[data-kt="1"]{--g1:rgba(40,180,130,.45);--vig:rgba(110,255,200,.36);--acc:#d2ffec;--line2:rgba(170,255,220,.5)}
+body.abd[data-kt="2"]{--g1:rgba(60,220,160,.5);--g2:rgba(10,70,50,.8);--vig:rgba(90,255,190,.46);--acc:#c2ffe4;--red:#4dffb0;--line:rgba(120,255,200,.26);--line2:rgba(160,255,215,.6);--panel:#07150f;--panel2:#0c2a1f;--mut:#7fd0a8}
+body.abd[data-kt="3"]{--g1:rgba(130,90,255,.5);--g2:rgba(30,15,90,.85);--vig:rgba(160,130,255,.56);--acc:#eadfff;--red:#b79cff;--line:rgba(170,140,255,.3);--line2:rgba(210,190,255,.65);--panel:#0a0818;--panel2:#150f36;--mut:#a79ccf}
+body.abd[data-kt="4"]{--g1:rgba(120,255,200,.35);--g2:rgba(50,20,120,.95);--vig:rgba(150,255,210,.8);--acc:#ffffff;--red:#ffffff;--line:rgba(255,255,255,.34);--line2:rgba(255,255,255,.85);--panel:#07070f;--panel2:#10101e;--tx:#fff;--mut:#c4cae0}
+body.abd .lot,body.abd .panel{border-color:var(--line2)}
+body.abd .btn.pri,body.abd .bidbtn{color:var(--acc-ink)}
+body.abd .lot{--hc:var(--acc)!important}
+body.abd .beam{opacity:.1!important;filter:grayscale(1)}
+body.abd .tb.me,body.abd .pur.hi{--c:var(--acc)!important}
+#kintro.abd{background:#010806}
+#kintro.abd .ki-t2{color:#7dffc4}
+body.abd .kbanner{-webkit-text-stroke:1px rgba(110,255,200,.8)}
+.kbanner{position:fixed;left:50%;top:40%;z-index:90;pointer-events:none;width:92vw;text-align:center;font:900 clamp(28px,6vw,80px)/1 var(--disp);color:#fff;letter-spacing:.03em;text-shadow:0 4px 0 rgba(0,0,0,.7);-webkit-text-stroke:1px rgba(160,200,255,.8);transform:translate(-50%,-50%);animation:kbn 1.6s ease-out forwards}
+@keyframes kbn{0%{opacity:0;transform:translate(-50%,-50%) scale(1.8)}12%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.1)}}
+#kintro{position:fixed;inset:0;z-index:80;background:#02040a;display:grid;place-items:center;cursor:pointer;animation:kiin .25s ease-out,kiout .4s ease-in 2.4s forwards}
+.ki-img{height:min(76vh,640px);width:auto;max-width:92vw;object-fit:contain;grid-area:1/1;animation:kipop .8s cubic-bezier(.2,.9,.3,1) both}
+.ki-t1,.ki-t2{grid-area:1/1;text-align:center;font-family:var(--disp);font-weight:900;text-transform:uppercase;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.8);opacity:0}
+.ki-t1{font-size:clamp(60px,15vw,190px);line-height:1;align-self:center;animation:kit .35s cubic-bezier(.2,1.5,.4,1) 1s forwards}
+.ki-t2{font-size:clamp(26px,6.5vw,84px);letter-spacing:.14em;color:#bcd8ff;margin-top:clamp(70px,16vw,200px);animation:kit2 .4s ease-out 1.3s forwards}
+@keyframes kiin{from{opacity:0}}@keyframes kiout{to{opacity:0}}
+@keyframes kipop{from{opacity:0;transform:scale(.85)}}
+@keyframes kit{from{opacity:0;transform:scale(2.4)}to{opacity:1;transform:none}}
+@keyframes kit2{from{opacity:0;transform:translateX(-40px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#kintro{display:none}}
 
 /* XI cards keep the name readable: buttons sit on a second line; impact tag */
 .xc.xi{flex-wrap:wrap}.xc.xi .xa{flex:1 1 100%;justify-content:flex-end;flex-wrap:wrap}
@@ -947,3 +901,18 @@ body:not(.live) #foot{margin-top:0}
 body.kohli .lot{--hc:var(--acc)!important}
 body.kohli .beam{opacity:.1!important;filter:grayscale(1)}
 body.kohli .tb.me,body.kohli .pur.hi{--c:var(--acc)!important}
+
+/* ---------- calm mode for everyone: nothing here repaints big areas ---------- */
+#ambient,.beam,#dust,body.hot:after{display:none!important}
+body{background-attachment:scroll!important}
+.lot.live:after{animation:none!important;-webkit-mask:none!important;mask:none!important;background:none!important;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--hc,var(--acc)) 70%,transparent)!important;padding:0!important}
+.lot.live .pcard,.livepill i,.tpitem.on .tplogo,.landbg .b1,.landbg .b2{animation:none!important}
+.lot.live .rp{filter:none!important}
+.pfig .ini.jersey,.fp .jsy,.fp.cap .jsy{filter:none!important}
+.lot,.panel{box-shadow:none!important}
+.landbg .b1,.landbg .b2{display:none!important}
+
+.asks{display:grid;gap:6px;margin-top:8px}.ask{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.ask.added{opacity:.7}.ask.dismissed{opacity:.45}.ask-b{display:flex;gap:6px}.ask-in{margin-top:10px;gap:8px}.ask-in input{flex:1 1 200px}
+.jp{display:flex;gap:6px;margin-top:4px}.jp input{flex:1;min-width:0}
+#replov{position:fixed;inset:0;z-index:95;background:rgba(8,10,15,.88);display:none;align-items:center;justify-content:center;padding:16px}#replov.on{display:flex}

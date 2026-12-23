@@ -12,8 +12,8 @@ const SQUAD_SIZES = [12, 15, 25];
 const BIG_JUMP = 500, BIG_LOCK = 3;   // lakh above the current price, and seconds of lock after such a bid
 const RESULT_GAP = 3.8;
 // A few players get their own, longer sold animation (see public/legends.js). Gap = animation length + 0.4 s.
-const INTRO_GAP = { 'Virat Kohli': 6 };            // his crack-and-poster entrance
-const LEGEND_GAP = { 'Virat Kohli': 16, 'Jasprit Bumrah': 8.2, 'Hardik Pandya': 8.2, 'KL Rahul': 8.2, 'Rajat Patidar': 8.2, 'Bhuvneshwar Kumar': 8.2, 'Josh Hazlewood': 8.2, 'Shreyas Iyer': 8.2, 'Shubman Gill': 8.2, 'Rohit Sharma': 8.2, 'Jos Buttler': 8.2, 'MS Dhoni': 8.2 };
+const INTRO_GAP = { 'Virat Kohli': 3.2, 'AB de Villiers': 3.2 };            // his short entrance
+const LEGEND_GAP = {};                                // every sale now uses the same short stamp
 const FRANCHISES = {
   CSK:  { name: 'Chennai Super Kings',         c1: '#F9CD05', c2: '#0A4DA2' },
   MI:   { name: 'Mumbai Indians',              c1: '#005DA0', c2: '#D1AB3E' },
@@ -80,7 +80,7 @@ class Team {
 class Room {
   constructor(hostName, teamName, settings = {}, color, badge) {
     const s = { purse: 12000, base_price: 100, bid_timer: 15, increments: [100, 250, 500], squad_size: 15, max_overseas: 8,
-      selection_window: 120, pool_order: [...POOLS], mix: false, ground: '', state: '', conditions: '', ...settings };
+      selection_window: 120, quick_sell: true, late_join: true, pool_order: [...POOLS], mix: false, ground: '', state: '', conditions: '', ...settings };
     Room.validateSettings(s);
     this.settings = s;
     this.code = roomCode();
@@ -95,6 +95,7 @@ class Room {
     this.step = 'idle'; // idle | bidding | result | pools_done
     this.result = null; this.nextAt = 0;
     this.trades = new Map(); this.tradeSeq = 0;
+    this.arena = false; this.asks = []; this.askSeq = 0;  // waiting arena: the host has finished picking, friends look at the list, ask for players and press Ready
     this.shared = null;                                  // set when a palette is loaded: { name, palette_id, ids:Set } one shared pool everyone can edit
     this.adj = new Map(); this.ratingsOpen = false; this.props = new Map(); this.propSeq = 0;   // agreed rating changes and the votes on them
     this.joinReqs = new Map(); this.reqSeq = 0; this.feed = []; this.feedSeq = 0;               // late-join requests, and short notices for everyone
@@ -108,6 +109,7 @@ class Room {
     if (!(s.purse > 0) || !(s.base_price > 0) || !(s.bid_timer > 0)) fail('purse, base price and timer must be positive');
     if (!Array.isArray(s.increments) || !s.increments.length || s.increments.some((i) => !(i > 0))) fail('increments must be positive numbers');
     if (!(s.max_overseas >= 0)) fail('max_overseas cannot be negative');
+    s.quick_sell = s.quick_sell !== false; s.late_join = s.late_join !== false;
   }
   hostOnly(pid) { if (pid !== this.hostId) fail('Only the host can do that'); }
 
@@ -121,7 +123,7 @@ class Room {
   }
 
   addTeam(name, teamName, color, badge, late = false) {
-    if (!late && this.phase !== 'lobby') fail('Auction already started - joining is closed');
+    if (!late && !(this.phase === 'lobby' || (this.phase === 'selection' && !this.pool.length))) fail('Auction already started - joining is closed');
     name = String(name ?? '').trim(); teamName = String(teamName ?? '').trim();
     if (!name || !teamName) fail('Your name and a team name are required');
     if (name.length > 30 || teamName.length > 30) fail('Names are limited to 30 characters');
@@ -169,8 +171,9 @@ class Room {
   selectPlayers(pid, ids, wish = []) {
     if (this.phase !== 'selection') fail('Player selection is not open');
     if (this.pool.length) fail('Selection is closed - the host will start the auction');
-    if (this.shared) {                                   // shared pool: only the wishlist is personal
-      this.teams.get(pid).wishlist = new Set(wish.filter((i) => this.shared.ids.has(i)));
+    if (this.shared || pid !== this.hostId) {            // friends never pick players; they only keep a private wishlist of what is in the auction
+      const cand = new Set(this.candidates());
+      this.teams.get(pid).wishlist = new Set(wish.filter((i) => cand.has(i)));
       return;
     }
     if (ids.some((i) => !PLAYERS.has(i))) fail('Unknown player id');
@@ -183,15 +186,16 @@ class Room {
     this.hostOnly(pid);
     if (this.phase !== 'selection') fail('You can only go back before the auction starts');
     this.phase = 'lobby'; this.pool = []; this.queue = []; this.selectionDeadline = 0;
-    this.shared = null; this.adj = new Map(); this.props.clear(); this.ratingsOpen = false;
+    this.shared = null; this.arena = false; this.asks = []; this.adj = new Map(); this.props.clear(); this.ratingsOpen = false;
     for (const t of this.teams.values()) { t.selection.clear(); t.wishlist.clear(); t.ready = false; }
   }
   closeSelection(pid) {
     if (pid != null) this.hostOnly(pid);
     if (this.phase !== 'selection') fail('Selection is not open');
     if (this.pool.length) fail('Selection is already closed');
+    if (pid != null && !this.arena) fail('Open the waiting arena first');
     if (this.shared && pid != null) {
-      const waiting = this.active().filter((t) => !t.ready);
+      const waiting = this.active().filter((t) => !t.ready && t.pid !== this.hostId);
       if (waiting.length) fail(`Waiting for ${waiting.map((t) => t.name).join(', ')} to press Ready`);
     }
     const chosen = new Set(this.candidates());
@@ -229,12 +233,13 @@ class Room {
   /** host goes back to picking players the usual way */
   clearPalette(pid) {
     this.hostOnly(pid); this.selecting(pid);
+    if (this.arena) fail('Go back to picking first');
     if (!this.shared) return;
     this.shared = null; this.adj = new Map(); this.props.clear(); this.unready();
   }
   /** anyone can add or remove players for this game only; the saved palette is never touched */
   poolEdit(pid, add, remove) {
-    this.selecting(pid);
+    this.hostOnly(pid); this.selecting(pid);
     if (!this.shared) fail('Load a palette first');
     for (const i of [...add, ...remove]) if (!PLAYERS.has(i)) fail('Unknown player id');
     let n = 0;
@@ -245,8 +250,48 @@ class Room {
   }
   setReady(pid, on) {
     this.selecting(pid);
-    if (!this.shared) fail('Ready is used with a palette');
+    if (!this.arena) fail('Ready opens when the host has finished picking players');
     this.teams.get(pid).ready = !!on;
+  }
+  /** the host has finished picking: everyone moves to the waiting arena */
+  openArena(pid) {
+    this.hostOnly(pid); this.selecting(pid);
+    if (this.arena) return;
+    const ids = this.candidates();
+    if (!ids.length) fail('Pick at least one player first');
+    if (!this.shared) this.shared = { name: '', palette_id: '', ids: new Set(ids) };
+    this.arena = true; this.unready(); this.say('The host finished picking. Check the list, then press Ready');
+  }
+  /** the host steps back to editing the list */
+  backToPicking(pid) {
+    this.hostOnly(pid); this.selecting(pid);
+    if (!this.arena) return;
+    this.arena = false; this.unready();
+    if (this.shared && !this.shared.palette_id) { this.teams.get(pid).selection = new Set(this.shared.ids); this.shared = null; }
+  }
+  /** a friend asks for a player who is not in the list: everyone sees the message, the host adds him or not */
+  askPlayer(pid, text) {
+    this.selecting(pid);
+    if (!this.arena) fail('You can ask for players in the waiting arena');
+    text = String(text ?? '').trim().slice(0, 60);
+    if (!text) fail('Type the name of the player you want');
+    const open = this.asks.filter((a) => a.pid === pid && a.status === 'open').length;
+    if (open >= 5) fail('You already have 5 requests waiting');
+    const q = text.toLowerCase(); let match = null;
+    const all = [...PLAYERS.values()], exact = all.filter((p) => p.name.toLowerCase() === q), part = all.filter((p) => p.name.toLowerCase().includes(q));
+    if (exact.length === 1) match = exact[0].id; else if (!exact.length && part.length === 1 && q.length >= 3) match = part[0].id;
+    if (match != null && this.shared.ids.has(match)) fail(`${P(match).name} is already in the auction`);
+    const t = this.teams.get(pid);
+    this.asks.push({ seq: ++this.askSeq, pid, by: t.name, text, match, status: 'open' }); if (this.asks.length > 30) this.asks.shift();
+    this.say(`${t.name} asks for ${match != null ? P(match).name : text}`);
+  }
+  resolveAsk(pid, seq, add) {
+    this.hostOnly(pid); this.selecting(pid);
+    const a = this.asks.find((x) => x.seq === seq && x.status === 'open'); if (!a) fail('That request is gone');
+    if (add) {
+      if (a.match == null) fail('I could not match that name. Add the player yourself from the list, then dismiss the request');
+      this.poolEdit(pid, [a.match], []); a.status = 'added';
+    } else a.status = 'dismissed';
   }
   /** what the host can save as a palette: the shared pool (or his own picks) and the agreed rating changes */
   paletteDraft(pid) {
@@ -330,6 +375,7 @@ class Room {
   }
   requestJoin(name, teamName, color, badge) {
     if (this.phase !== 'auction') fail('Auction already started - joining is closed');
+    if (!this.settings.late_join) fail('The host has turned off joining after the auction starts');
     name = String(name ?? '').trim(); teamName = String(teamName ?? '').trim();
     if (!name || !teamName) fail('Your name and a team name are required');
     if (name.length > 30 || teamName.length > 30) fail('Names are limited to 30 characters');
@@ -341,7 +387,7 @@ class Room {
   }
   cancelJoin(id) { this.joinReqs.delete(id); }
   /** host decides. Returns the new team when approved. */
-  answerJoin(pid, id, yes) {
+  answerJoin(pid, id, yes, purse = null) {
     this.hostOnly(pid);
     const r = this.joinReqs.get(id);
     if (!r) fail('That request is gone');
@@ -350,7 +396,7 @@ class Room {
     if (this.phase !== 'auction') fail('The auction is over');
     const n = this.lateNumbers();
     const t = this.addTeam(r.name, r.teamName, r.color, r.badge, true);
-    t.purse = n.purse; t.late = true; if (this.step === 'bidding') t.skipPlayer = this.current;
+    const custom = Number(purse); t.purse = Number.isFinite(custom) && custom > 0 ? Math.min(Math.floor(custom), 1000000) : n.purse; t.late = true; if (this.step === 'bidding') t.skipPlayer = this.current;
     this.say(`${t.name} (${t.teamName}) joined late with ₹${(t.purse / 100).toFixed(t.purse % 100 ? 2 : 0)} Cr`);
     return t;
   }
@@ -449,10 +495,6 @@ class Room {
   }
   /** Advance time-based events. Returns true if state changed. */
   tick(now) {
-    if (this.phase === 'selection' && !this.pool.length && !this.shared && now >= this.selectionDeadline) {
-      if ([...this.teams.values()].some((t) => t.selection.size)) { this.closeSelection(); return true; }
-      this.selectionDeadline = now + 30; return true;
-    }
     if (this.phase !== 'auction' || this.paused) return false;
     if (this.step === 'bidding') {
       if (this.holder === null) {
@@ -592,6 +634,7 @@ class Room {
   }
   /** Sell a player straight back: you get half of what you paid, and he returns to the auction for anyone (but you) to buy. */
   quickSell(pid, playerId, now) {
+    if (!this.settings.quick_sell) fail('The host has turned quick sell off');
     if (this.phase !== 'auction') fail('Quick sell works while the auction is running');
     const t = this.teams.get(pid);
     if (!t || t.removed) fail('You are not in this auction');
@@ -631,7 +674,7 @@ class Room {
 
   // ---- views ----
   view(viewer, now) {
-    const pl = (i) => { const p = P(i); return { id: i, name: p.name, type: p.type, overseas: p.overseas, wicketkeeper: p.wicketkeeper, bat: p.bat || '', bowl: p.bowl || '', photo: photoOf(p), team: p.team || '', season: p.season || 0 }; };
+    const pl = (i) => { const p = P(i); return { id: i, name: p.name, type: p.type, overseas: p.overseas, wicketkeeper: p.wicketkeeper, bat: p.bat || '', bowl: p.bowl || '', photo: photoOf(p), team: p.team || '', season: p.season || 0, legacy: !!p.legacy }; };
     const teams = [...this.teams.values()].map((t) => ({
       id: t.pid, name: t.name, team_name: t.teamName, franchise: t.franchise, color: t.color, color2: t.color2,
       purse: t.purse, connected: t.connected, is_host: t.pid === this.hostId,
@@ -674,6 +717,7 @@ class Room {
       table: this.ratingsOpen && this.phase === 'selection' ? this.candidates().filter(rating.adjustable).map((i) => ({ id: i, base: rating.baseRating(i) })) : [],
     };
     return {
+      arena: this.arena, asks: this.asks.slice(-20).map((a) => ({ seq: a.seq, pid: a.pid, by: a.by, text: a.text, match: a.match != null ? P(a.match).name : null, status: a.status })),
       ranking, ratings, feed: this.feed.slice(-8), shared: this.shared ? { name: this.shared.name, palette_id: this.shared.palette_id, ids: [...this.shared.ids].sort((a, b) => a - b) } : null,
       join_requests: viewer === this.hostId ? [...this.joinReqs.values()].map((r) => ({ id: r.id, name: r.name, team_name: r.teamName, color: r.color, badge: r.badge, ...this.lateNumbers() })) : [],
       code: this.code, phase: this.phase, step: this.step, paused: this.paused, settings: this.settings,

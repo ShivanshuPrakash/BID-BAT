@@ -6,6 +6,7 @@
   const slug = (n) => n.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const LEGENDS = {
     'Virat Kohli': { theme: 'king', title: 'The King', sub: 'King of Cricket · 18', dur: 12000, ph: 2900, tt: 3700, sd: 7200, pal: ['#f5c542', '#ffe38a', '#ff8a1f'], full: true, img: '/epic/virat-kohli.jpg' },
+    'AB de Villiers': { theme: 'alien', title: 'The Alien', sub: 'AB de Villiers · 17', dur: 7800, ph: 1800, tt: 2000, sd: 4400, pal: ['#3dffb0', '#b6ffe3', '#7a5cff'] },
     'Jasprit Bumrah': { theme: 'boom', title: 'Boom Boom', sub: 'Bumrah', dur: 7800, ph: 1800, tt: 900, sd: 4300, pal: ['#2f8cff', '#ff8a1f', '#ffffff'] },
     'Hardik Pandya': { theme: 'clutch', title: 'Clutch Pandya', sub: 'Last ball. Six needed. No problem.', dur: 7800, ph: 2400, tt: 2500, sd: 4600, pal: ['#3d7bff', '#ffd54a', '#ff4b4b'] },
     'KL Rahul': { theme: 'silk', title: 'कमाल लाजवाब', sub: 'Kamal Lajawab Rahul', dur: 7800, ph: 1000, tt: 1100, sd: 3900, pal: ['#2fd0c0', '#f0c96a', '#ffffff'] },
