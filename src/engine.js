@@ -66,6 +66,12 @@ const hex = (n) => crypto.randomBytes(n).toString('hex');
 const roomCode = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += a[crypto.randomInt(a.length)]; return s; };
 const shuffle = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
 const P = (id) => PLAYERS.get(id);
+// only players with an IPL match from 2020 to 2026 (from cricsheet data in computed.json) can be picked
+const RECENT = (() => {
+  const c = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'computed.json'), 'utf8')).players || {};
+  const unmatched = ['Wanindu Hasaranga', 'Kulwant Khejrolia', 'Ashok Sharma'];   // played, but not name-matched in the data
+  return new Set([...PLAYERS.values()].filter((p) => (c[p.id]?.seasons || []).some((y) => y >= 2020 && y <= 2026) || unmatched.includes(p.name)).map((p) => p.id));
+})();
 
 class Team {
   constructor(pid, name, teamName, purse, color) {
@@ -150,7 +156,8 @@ class Room {
     if (!t) fail('Team not found');
     if (targetPid === this.hostId) fail('The host cannot be removed');
     if (t.removed) fail('That team is already removed');
-    t.removed = true; t.connected = false;
+    t.removed = true; t.connected = false; t.ready = false;
+    if (this.phase === 'lobby' || (this.phase === 'selection' && !this.pool.length)) this.teams.delete(targetPid);
     if (this.phase === 'selection' && !this.pool.length) { t.selection.clear(); t.wishlist.clear(); }
     for (const tr of this.trades.values()) if (tr.status === 'pending' && (tr.frm === targetPid || tr.to === targetPid)) tr.status = 'cancelled';
     this.notInterested.delete(targetPid);
@@ -167,20 +174,17 @@ class Room {
     this.phase = 'selection';
     this.selectionDeadline = now + this.settings.selection_window;
   }
-  /** ids = players the team wants in the auction; wish = private wishlist (always a subset of ids). */
+  /** every team picks the players it wants; the auction is all picks combined */
   selectPlayers(pid, ids, wish = []) {
-    if (this.phase !== 'selection') fail('Player selection is not open');
-    if (this.pool.length) fail('Selection is closed - the host will start the auction');
-    if (this.shared || pid !== this.hostId) {            // friends never pick players; they only keep a private wishlist of what is in the auction
-      const cand = new Set(this.candidates());
-      this.teams.get(pid).wishlist = new Set(wish.filter((i) => cand.has(i)));
-      return;
-    }
+    this.selecting(pid);
     if (ids.some((i) => !PLAYERS.has(i))) fail('Unknown player id');
     const t = this.teams.get(pid);
-    t.selection = new Set(ids);
+    if (t.ready) return;
+    t.selection = new Set(ids.filter((i) => RECENT.has(i)));
     t.wishlist = new Set(wish.filter((i) => t.selection.has(i)));
   }
+  minPlayers() { return this.active().length * this.settings.squad_size; }
+  timeUp(now) { return this.settings.selection_window > 0 && now >= this.selectionDeadline; }
   // host steps back from player selection to the waiting room (picks are cleared, teams and settings stay)
   backToLobby(pid) {
     this.hostOnly(pid);
@@ -189,18 +193,15 @@ class Room {
     this.shared = null; this.arena = false; this.asks = []; this.adj = new Map(); this.props.clear(); this.ratingsOpen = false;
     for (const t of this.teams.values()) { t.selection.clear(); t.wishlist.clear(); t.ready = false; }
   }
-  closeSelection(pid) {
+  closeSelection(pid, now = 0) {
     if (pid != null) this.hostOnly(pid);
     if (this.phase !== 'selection') fail('Selection is not open');
     if (this.pool.length) fail('Selection is already closed');
-    if (pid != null && !this.arena) fail('Open the waiting arena first');
-    if (this.shared && pid != null) {
-      const waiting = this.active().filter((t) => !t.ready && t.pid !== this.hostId);
-      if (waiting.length) fail(`Waiting for ${waiting.map((t) => t.name).join(', ')} to press Ready`);
-    }
-    const chosen = new Set(this.candidates());
-    if (!chosen.size) fail('Nobody selected any player - nothing to auction');
-    this.pool = [...chosen].sort((a, b) => a - b);
+    const waiting = this.active().filter((t) => !t.ready);
+    if (waiting.length && !this.timeUp(now)) fail(`Waiting for ${waiting.map((t) => t.name).join(', ')} to press Ready`);
+    const chosen = this.candidates();
+    if (chosen.length < this.minPlayers()) fail(`Need at least ${this.minPlayers()} players, only ${chosen.length} picked`);
+    this.pool = chosen.sort((a, b) => a - b);
     this.buildQueue(this.pool);
   }
   buildQueue(ids) {
@@ -223,12 +224,13 @@ class Room {
   /** host loads one of his saved palettes: its players become the shared pool, and its agreed rating changes apply */
   loadPalette(pid, pal) {
     this.hostOnly(pid); this.selecting(pid);
-    const ids = (pal.ids || []).map(Number).filter((i) => PLAYERS.has(i));
+    const ids = (pal.ids || []).map(Number).filter((i) => RECENT.has(i));
     if (!ids.length) fail('That palette has no players');
-    this.shared = { name: String(pal.name || 'Palette'), palette_id: String(pal.id || ''), ids: new Set(ids) };
+    const host = this.teams.get(pid), name = String(pal.name || 'Palette');
+    host.selection = new Set(ids); host.ready = false;
     this.adj = new Map(); this.props.clear();
     for (const [k, v] of Object.entries(pal.ratings || {})) if (rating.adjustable(Number(k)) && Number.isInteger(Number(v)) && Math.abs(v) <= MAX_RATING_STEP && Number(v) !== 0) this.adj.set(Number(k), Number(v));
-    this.unready(); this.say(`${this.teams.get(pid).name} loaded the palette "${this.shared.name}" (${ids.length} players)`);
+    this.say(`${host.name} loaded the palette "${name}" (${ids.length} players)`);
   }
   /** host goes back to picking players the usual way */
   clearPalette(pid) {
@@ -250,7 +252,6 @@ class Room {
   }
   setReady(pid, on) {
     this.selecting(pid);
-    if (!this.arena) fail('Ready opens when the host has finished picking players');
     this.teams.get(pid).ready = !!on;
   }
   /** the host has finished picking: everyone moves to the waiting arena */
@@ -405,7 +406,7 @@ class Room {
   startAuction(pid, now) {
     this.hostOnly(pid);
     if (this.phase !== 'selection') fail('Close selection first');
-    if (!this.queue.length) this.closeSelection(pid);
+    if (!this.queue.length) this.closeSelection(pid, now);
     this.ratingsOpen = false; for (const p of this.props.values()) if (p.status === 'vote' || p.status === 'suggested') p.status = 'dropped';
     this.phase = 'auction';
     this.nextPlayer(now);
@@ -495,6 +496,11 @@ class Room {
   }
   /** Advance time-based events. Returns true if state changed. */
   tick(now) {
+    if (this.phase === 'selection' && !this.pool.length && this.timeUp(now)) {   // timer over: start, or give one more minute
+      if (this.candidates().length >= this.minPlayers()) this.startAuction(this.hostId, now);
+      else { this.selectionDeadline = now + 60; this.unready(); this.say('Not enough players yet: 1 extra minute'); }
+      return true;
+    }
     if (this.phase !== 'auction' || this.paused) return false;
     if (this.step === 'bidding') {
       if (this.holder === null) {
@@ -681,7 +687,7 @@ class Room {
       squad: [...t.squad].map(([i, price]) => ({ ...pl(i), price })),
       overseas: t.overseasCount(), no_keeper_flag: t.squad.size > 0 && !t.hasKeeper(),
       xi: t.xi, impact: t.impact, impact_bowl: t.impact_bowl, captain: t.captain, keeper: t.keeper, saved: t.saved, removed: !!t.removed, selected_count: t.selection.size,
-      ready: t.ready, badge: t.badge, late: t.late,
+      ready: t.ready, picked: t.selection.size, badge: t.badge, late: t.late,
     }));
     let cur = null;
     if (this.current != null) {
@@ -717,7 +723,7 @@ class Room {
       table: this.ratingsOpen && this.phase === 'selection' ? this.candidates().filter(rating.adjustable).map((i) => ({ id: i, base: rating.baseRating(i) })) : [],
     };
     return {
-      arena: this.arena, asks: this.asks.slice(-20).map((a) => ({ seq: a.seq, pid: a.pid, by: a.by, text: a.text, match: a.match != null ? P(a.match).name : null, status: a.status })),
+      minimum: this.minPlayers(), total: this.phase === 'selection' ? this.candidates().length : 0, arena: this.arena, asks: this.asks.slice(-20).map((a) => ({ seq: a.seq, pid: a.pid, by: a.by, text: a.text, match: a.match != null ? P(a.match).name : null, status: a.status })),
       ranking, ratings, feed: this.feed.slice(-8), shared: this.shared ? { name: this.shared.name, palette_id: this.shared.palette_id, ids: [...this.shared.ids].sort((a, b) => a - b) } : null,
       join_requests: viewer === this.hostId ? [...this.joinReqs.values()].map((r) => ({ id: r.id, name: r.name, team_name: r.teamName, color: r.color, badge: r.badge, ...this.lateNumbers() })) : [],
       code: this.code, phase: this.phase, step: this.step, paused: this.paused, settings: this.settings,
@@ -731,7 +737,7 @@ class Room {
       my_wish: me ? [...me.wishlist].sort((a, b) => a - b) : [],
       my_wishlist: me ? [...me.wishlist].sort((a, b) => a - b).map((i) => ({ ...pl(i), ...wishStatus(i) })) : [],
       trades: [...this.trades.values()].filter((t) => t.frm === viewer || t.to === viewer).map(tv),
-      players: this.phase === 'selection' ? [...PLAYERS.keys()].map(pl) : [],
+      players: this.phase === 'selection' ? [...RECENT].map(pl) : [],
       quick_log: this.quickLog.slice(-10).map((q) => ({ seq: q.seq, team: q.team, team_id: q.team_id, player: P(q.player).name, paid: q.paid, refund: q.refund })),
       sold_log: this.soldLog.slice(-30).map((s) => ({ ...s, player: pl(s.player) })),
     };

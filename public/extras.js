@@ -195,7 +195,7 @@ function extraAct(act, el, id) {
   switch (act) {
     case 'a_in': acctLogin(); return true;
     case 'a_out': acctLogout(); return true;
-    case 'p_load': send({ action: 'load_palette', id: el.dataset.pid }); return true;
+    case 'p_load': send({ action: 'load_palette', id: el.dataset.pid }); setTimeout(() => { selDraft = null; wishDraft = null; repaintAll(); }, 800); return true;
     case 'p_del': {
       const pid = el.dataset.pid;
       if (pal.delArm !== pid) { pal.delArm = pid; clearTimeout(pal.delT); pal.delT = setTimeout(() => { pal.delArm = null; repaintAll(); }, 3500); return repaintAll(), true; }

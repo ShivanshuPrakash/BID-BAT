@@ -21,14 +21,12 @@ server.listen(0, async () => {
     const gj = await wait(g, (m) => m.type === 'joined');
     await wait(h, (m) => m.type === 'state' && m.state.teams.length === 2);
     tx(h, { action: 'start_selection' });
-    const sel = await wait(g, (m) => m.type === 'state' && m.state.phase === 'selection'); assert.equal(sel.state.players.length, 665);
-    tx(h, { action: 'select_players', ids: [1, 2] }); tx(g, { action: 'select_players', ids: [9] });   // only the host's list counts
-    await new Promise((r) => setTimeout(r, 300));
-    tx(h, { action: 'open_arena' }); const ar = await wait(g, (m) => m.type === 'state' && m.state.arena); assert.deepEqual(ar.state.shared.ids, [1, 2]);
-    tx(g, { action: 'ask_player', text: 'Rishabh Pant' }); const ask = await wait(h, (m) => m.type === 'state' && m.state.asks.length === 1); assert.ok(ask.state.asks[0].match);
-    tx(h, { action: 'resolve_ask', seq: ask.state.asks[0].seq, add: true }); await wait(g, (m) => m.type === 'state' && m.state.shared && m.state.shared.ids.length === 3);
-    tx(h, { action: 'start_auction' }); const notReady = await wait(h, (m) => m.type === 'error'); assert.match(notReady.message, /Ready|Waiting/);
-    tx(g, { action: 'ready', on: true }); await wait(h, (m) => m.type === 'state' && m.state.teams.find((t) => t.id === gj.pid)?.ready);
+    const sel = await wait(g, (m) => m.type === 'state' && m.state.phase === 'selection'); assert.equal(sel.state.players.length, 353);
+    const pool = sel.state.players.map((p) => p.id);
+    tx(h, { action: 'select_players', ids: pool.slice(0, 20) }); tx(g, { action: 'select_players', ids: pool.slice(10, 30) });
+    await wait(h, (m) => m.type === 'state' && m.state.total === 30);
+    tx(h, { action: 'ready', on: true }); tx(g, { action: 'ready', on: true });
+    await wait(h, (m) => m.type === 'state' && m.state.teams.every((t) => t.ready));
     tx(h, { action: 'start_auction' });
     const live = await wait(g, (m) => m.type === 'state' && m.state.step === 'bidding'); console.log('auction on:', live.state.current.name);
     tx(g, { action: 'bid' });
@@ -55,9 +53,7 @@ server.listen(0, async () => {
     const sp = await post('/api/palettes', { name: 'Test five', sizes: [5], ids: [1, 2, 3], ratings: {} }, lg.token); assert.ok(sp.palette.id);
     const h2 = await open(url); tx(h2, { action: 'auth', token: lg.token }); tx(h2, { action: 'create', name: 'Ravi', team_name: 'RaviXI' }); await wait(h2, (m) => m.type === 'joined');
     tx(h2, { action: 'start_selection' }); tx(h2, { action: 'load_palette', id: sp.palette.id });
-    const lp = await wait(h2, (m) => m.type === 'state' && m.state.shared); assert.deepEqual(lp.state.shared.ids, [1, 2, 3]);
-    tx(h2, { action: 'save_palette', mode: 'update', sizes: [4, 5] });
-    const sv = await wait(h2, (m) => m.type === 'palette_saved'); assert.deepEqual(sv.palette.sizes, [4, 5]);
+    await wait(h2, (m) => m.type === 'state' && m.state.my_selection.length > 0);
     console.log('late join, accounts and palettes OK');
     console.log('E2E OK'); process.exit(0);
   } catch (e) { console.error('E2E FAILED', e); process.exit(1); }

@@ -916,3 +916,6 @@ body{background-attachment:scroll!important}
 .ask.added{opacity:.7}.ask.dismissed{opacity:.45}.ask-b{display:flex;gap:6px}.ask-in{margin-top:10px;gap:8px}.ask-in input{flex:1 1 200px}
 .jp{display:flex;gap:6px;margin-top:4px}.jp input{flex:1;min-width:0}
 #replov{position:fixed;inset:0;z-index:95;background:rgba(8,10,15,.88);display:none;align-items:center;justify-content:center;padding:16px}#replov.on{display:flex}
+
+.selhud{position:sticky;top:0;z-index:20;padding:10px 14px;background:#0f1b30;color:#fff;border-bottom:2px solid #f5c542}
+.selhud div{display:flex;flex-wrap:wrap;gap:4px 18px}.selhud b{font-variant-numeric:tabular-nums}.selhud .short{color:#ffb4a8}

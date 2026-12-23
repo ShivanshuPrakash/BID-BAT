@@ -266,8 +266,8 @@ function teamBar(c, s) {
 }
 function stageHTML() {
   const host = S.host_id === me;
-  if (S.phase === 'lobby') return lobbyHTML(host);
-  if (S.phase === 'selection') return host ? selectionHTML(true) : (window.extraFriendSel ? extraFriendSel() : '');
+  if (S.phase === 'lobby') { selDraft = null; wishDraft = null; return lobbyHTML(host); }
+  if (S.phase === 'selection') return selectionHTML(host);
   if (S.phase === 'auction') return auctionHTML(host);
   return `<div class="panel done"><h2>Auction complete</h2><p class="sub" style="margin:10px 0 16px">Final squads are below. You can still set your playing XI and trade.</p>${settingsSummary()}</div>`;
 }
@@ -289,6 +289,7 @@ function lobbyHTML(host) {
         <label class="f">Max overseas per squad<input type="number" id="s_os" min="0" value="${val('s_os', s.max_overseas)}"></label>
         <label class="f">Quick sell button<select id="s_qs"><option value="1" ${+val('s_qs', s.quick_sell === false ? 0 : 1) ? 'selected' : ''}>On: teams can sell a player back for half</option><option value="0" ${!+val('s_qs', s.quick_sell === false ? 0 : 1) ? 'selected' : ''}>Off</option></select></label>
         <label class="f">Joining after the auction starts<select id="s_lj"><option value="1" ${+val('s_lj', s.late_join === false ? 0 : 1) ? 'selected' : ''}>I will decide each time</option><option value="0" ${!+val('s_lj', s.late_join === false ? 0 : 1) ? 'selected' : ''}>Not allowed</option></select></label></div>
+      <div class="row" style="margin-top:12px"><label class="f">Player selection timer<select id="s_sw">${[[0, 'No timer: wait for everyone'], [60, '1 minute'], [120, '2 minutes'], [180, '3 minutes'], [300, '5 minutes'], [600, '10 minutes']].map(([v, l]) => `<option value="${v}" ${+val('s_sw', s.selection_window) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
       <div class="row" style="margin-top:12px"><label class="f">Auction order<select id="s_mix"><option value="0" ${!+val('s_mix', s.mix ? 1 : 0) ? 'selected' : ''}>Pool by pool (I choose the order)</option><option value="1" ${+val('s_mix', s.mix ? 1 : 0) ? 'selected' : ''}>Mix (all players jumbled, a surprise)</option></select></label></div>
       <div class="row" style="margin-top:12px;${+val('s_mix', s.mix ? 1 : 0) ? 'opacity:.4;pointer-events:none' : ''}">${po(0)}${po(1)}${po(2)}${po(3)}</div>
       <div class="rule"></div><h2>Match venue</h2>
@@ -303,8 +304,8 @@ function lobbyHTML(host) {
 }
 
 function selectionHTML(host) {
-  if (S.shared) { selDraft = new Set(S.shared.ids); wishDraft = new Set(S.my_wish); } else if (!selDraft) { selDraft = new Set(S.my_selection); wishDraft = new Set(S.my_wish); }
-  const closed = S.pool_size > 0, q = (val('q', '') || '').toLowerCase();
+  if (!selDraft) { selDraft = new Set(S.my_selection); wishDraft = new Set(S.my_wish); }
+  const mine = T(me) || {}, closed = S.pool_size > 0, q = (val('q', '') || '').toLowerCase();
   const inTeam = (p) => selTeam === 'all' || (selTeam === 'other' ? !p.team : p.team === selTeam);
   const teamCodes = Object.keys(FR).filter((k) => S.players.some((p) => p.team === k));
   const teamOpts = `<option value="all" ${selTeam === 'all' ? 'selected' : ''}>All teams (${S.players.length} players)</option>` + teamCodes.map((k) => `<option value="${k}" ${selTeam === k ? 'selected' : ''}>${esc(FR[k].name)} (${S.players.filter((p) => p.team === k).length})</option>`).join('') + `<option value="other" ${selTeam === 'other' ? 'selected' : ''}>Other players, no IPL 2024 or 2025 match (${S.players.filter((p) => !p.team).length})</option>`;
@@ -316,10 +317,16 @@ function selectionHTML(host) {
   const tabs = ['All', ...POOLS, 'Wishlist'].map((t) => `<button class="tab ${selTab === t ? 'on' : ''}" data-act="tab" data-t="${t}">${t === 'Wishlist' ? '★ ' : ''}${t} ${cnt(t)}</button>`).join('');
   const shown = selShowAll || list.length <= 80 ? list : list.slice(0, 60);
   const cards = shown.map((p) => `<div class="pc ${selDraft.has(p.id) ? 'on' : ''} ${wishDraft.has(p.id) ? 'wished' : ''}" data-act="pick" data-id="${p.id}"><span class="n">${isLegend(p) ? '👑 ' : isEliteOnly(p) ? '★ ' : ''}${esc(p.name)}${tags(p)}</span><span class="t">${p.team && selTeam === 'all' ? `<b class="tm">${p.team}</b> ` : ''}${p.season === 2024 ? '<b class="tm old">2024</b> ' : ''}${p.legacy ? '<b class="tm old">till ' + p.season + '</b> ' : ''}${p.type}${p.bat ? ', ' + (p.bat === 'L' ? 'left' : 'right') + '-hand bat' : ''}${p.bowl ? ', ' + BOWL[p.bowl].toLowerCase() : ''}</span><button class="star" data-act="wish" data-id="${p.id}" title="${wishDraft.has(p.id) ? 'Remove from wishlist' : 'Add to wishlist'}" aria-label="Wishlist">${wishDraft.has(p.id) ? '★' : '☆'}</button></div>`).join('') || '<p class="sub">No player matches your search.</p>';
-  return (window.extraSelHTML ? extraSelHTML(host) : '') + `<div class="panel"><h2>${S.arena ? 'Edit the list' : 'Choose the players for the auction'}</h2>
-    <p class="sub" style="margin-bottom:12px">Tick every player you want in the auction. Only you pick the list. Friends can join while you choose, then see the list in the waiting arena and ask you for more players. Tap the star to wishlist a player: you'll get an alert the moment he comes up for bidding. ${closed ? `<b style="color:var(--tx)">${S.pool_size} players will go under the hammer.</b>` : `<span id="savedmsg">${selSaved ? 'Your picks are saved.' : 'Saving…'}</span>`}</p>
+  const timed = S.settings.selection_window > 0, short = Math.max(0, S.minimum - S.total);
+  const clock = timed ? `<span><b id="selt">${Math.ceil(S.selection_remaining)}</b>s left</span>` : '<span>No timer</span>';
+  const bar = `<div class="selhud"><div><span class="${short ? 'short' : ''}">Auction total <b>${S.total} / ${S.minimum}</b> minimum</span>${clock}</div><div><span>Your picks <b>${cnt('All')}</b></span>${POOLS.map((p) => `<span>${p}s <b>${cnt(p)}</b></span>`).join('')}</div></div>`;
+  const who = `<div class="teamlist">${S.teams.filter((t) => !t.removed).map((t) => `<div class="member ${t.connected ? '' : 'off'}">${badge(t)}<div><b>${esc(t.team_name)}</b>${t.is_host ? ' 👑' : ''}<small>${t.ready ? 'Ready' : 'Picking'}, ${t.picked} picked</small></div>${rmBtn(t)}</div>`).join('')}</div>`;
+  const start = host ? `<button class="btn pri fit" data-act="startauc" ${short || (!timed && S.teams.some((t) => !t.removed && !t.ready)) ? 'disabled' : ''}>Start the auction</button>` : '';
+  if (mine.ready) return bar + `<div class="panel"><h2>Waiting room</h2><p class="sub">${short ? `${short} more players are needed. Edit your picks to add some.` : timed ? 'The auction starts when the timer ends, or sooner if everyone is ready and the host starts it.' : 'The host can start once everyone is ready.'}</p>${who}<div class="row" style="margin-top:18px"><button class="btn fit" data-act="ready" data-on="0">Edit my picks</button>${host ? `<button class="btn pri fit" data-act="startauc" ${short || S.teams.some((t) => !t.removed && !t.ready) ? 'disabled' : ''}>Start the auction</button>` : ''}</div></div>`;
+  return bar + (window.extraSelHTML ? extraSelHTML(host) : '') + `<div class="panel">${who}</div><div class="panel"><h2>Choose the players you want in the auction</h2>
+    <p class="sub" style="margin-bottom:12px">Everyone picks. A player chosen by two teams counts once. Tap the star to wishlist a player. ${closed ? `<b style="color:var(--tx)">${S.pool_size} players will go under the hammer.</b>` : `<span id="savedmsg">${selSaved ? 'Your picks are saved.' : 'Saving…'}</span>`}</p>
     ${closed ? '' : `<div class="tabs">${tabs}</div><div class="row selbar"><label class="f">Team squad<select id="selteam">${teamOpts}</select></label><label class="f">Search players<input type="text" id="q" placeholder="Type a name" autocomplete="off" value="${esc(val('q', ''))}"></label><button class="btn fit elite" data-act="legend" title="Players who have their own sold animation">👑 ${lAll ? 'Remove' : 'Add'} legendary players (${leg.length})</button><button class="btn fit elite" data-act="elite" title="Players who have a card photo">★ ${eAll ? 'Remove' : 'Add'} elite players (${eli.length})</button>${selTeam !== 'all' ? `<button class="btn fit" data-act="teamall">${teamPicked === teamList.length ? 'Clear this team' : `Select all ${teamList.length}`}</button><span class="sub">${teamPicked} of ${teamList.length} picked</span>` : ''}</div><div class="tabs grp">${[['all', 'All players'], ['legend', `👑 Legendary (${leg.length})`], ['elite', `★ Elite (${eli.length})`], ['star', 'Legendary + Elite']].map(([g, t]) => `<button class="tab ${selGrp === g ? 'on' : ''}" data-act="grp" data-g="${g}">${t}</button>`).join('')}</div><div class="plist">${cards}</div>${shown.length < list.length ? `<div class="row"><button class="btn fit" data-act="showall">Show all ${list.length} players</button><span class="sub">Showing ${shown.length}. Pick a team above or search to narrow the list.</span></div>` : ''}`}
-    <div class="row" style="margin-top:18px">${S.arena ? '<button class="btn fit" data-act="backpick">← Back to picking</button><button class="btn pri fit" data-act="startauc">Start the auction</button>' : `<button class="btn fit" data-act="backlobby">← Back to waiting room</button><button class="btn pri fit" data-act="openarena">Done picking: open the waiting arena</button>`}</div></div>`;
+    <div class="row" style="margin-top:18px">${host ? '<button class="btn fit" data-act="backlobby">← Back to waiting room</button>' : ''}<button class="btn pri fit" data-act="ready" data-on="1">I’m ready</button></div></div>`;
 }
 
 function bidState() {
@@ -334,7 +341,7 @@ function bidState() {
 
 function auctionHTML(host) {
   const c = S.current, s = S.settings, mine = T(me);
-  const purses = S.teams.map((t) => `<div class="pur ${c && c.holder_id === t.id ? 'hi' : ''}" style="--c:${accentOf(t.color)}">${badge(t, 'sm')}<div class="nm"><b>${esc(t.team_name)}</b><span>${t.squad.length} of ${s.squad_size} players${t.late ? ' · joined late' : ''}</span></div><div class="mn" data-key="p:${t.id}" data-roll="${t.purse}">${money(t.purse)}</div></div>`).join('');
+  const purses = S.teams.filter((t) => !t.removed).map((t) => `<div class="pur ${c && c.holder_id === t.id ? 'hi' : ''}" style="--c:${accentOf(t.color)}">${badge(t, 'sm')}<div class="nm"><b>${esc(t.team_name)}</b><span>${t.squad.length} of ${s.squad_size} players${t.late ? ' · joined late' : ''}</span></div><div class="mn" data-key="p:${t.id}" data-roll="${t.purse}">${money(t.purse)}</div>${rmBtn(t)}</div>`).join('');
   const feedHTML = feed.slice(0, 12).map((e) => `<div class="fd ${e.id > feedSeen ? 'new' : ''}" style="--c:${e.color}"><i></i><span>${e.html}</span></div>`).join('') || '<p class="sub">Bids and sales will show up here as they happen.</p>';
   const wl = S.my_wishlist.length ? `<div class="panel"><h2>My wishlist</h2>${S.my_wishlist.map((w) => {
     const st = w.status === 'live' ? '<b class="wlive">On stage now</b>' : w.status === 'sold' ? (w.team_id === me ? '<b class="wgot">You got him for ' + money(w.price) + '</b>' : 'Sold to ' + esc(w.team) + ' for ' + money(w.price)) : w.status === 'unsold' ? 'Unsold' : 'Still to come';
@@ -1225,7 +1232,7 @@ const el$ = (id) => document.getElementById(id);
 const toggle = (set, id) => (set.has(id) ? set.delete(id) : set.add(id));
 function readSettings() {
   return { purse: Math.round(parseFloat(el$('s_purse').value) * 100), base_price: Math.round(parseFloat(el$('s_base').value) * 100), bid_timer: +el$('s_timer').value,
-    increments: el$('s_inc').value.split(',').map((x) => +x.trim()).filter((x) => x > 0), squad_size: +el$('s_sq').value, max_overseas: +el$('s_os').value,
+    increments: el$('s_inc').value.split(',').map((x) => +x.trim()).filter((x) => x > 0), squad_size: +el$('s_sq').value, selection_window: +el$('s_sw').value, max_overseas: +el$('s_os').value,
     quick_sell: el$('s_qs').value === '1', late_join: el$('s_lj').value === '1', mix: el$('s_mix').value === '1', pool_order: [0, 1, 2, 3].map((i) => el$('p' + i).value), state: el$('s_st').value, ground: el$('s_g').value, conditions: el$('s_cond').value };
 }
 
@@ -1290,6 +1297,7 @@ document.addEventListener('click', (e) => {
     case 'backlobby': selDraft = null; wishDraft = null; cache.stage = null; return send({ action: 'back_to_lobby' });
     case 'openarena': { selDraft && send({ action: 'select_players', ids: [...selDraft], wish: [...wishDraft] }); return setTimeout(() => send({ action: 'open_arena' }), 200); }
     case 'backpick': selDraft = null; wishDraft = null; cache.stage = null; return send({ action: 'back_to_picking' });
+    case 'ready': if (+el.dataset.on && selDraft) send({ action: 'select_players', ids: [...selDraft], wish: [...wishDraft] }); return send({ action: 'ready', on: !!+el.dataset.on });
     case 'startauc': return send({ action: 'start_auction' });
     case 'rkmore': return openRk(el.dataset.t, el.dataset.k);
     case 'h2h': return openH2H();

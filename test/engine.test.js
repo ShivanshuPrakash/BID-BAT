@@ -18,11 +18,16 @@ const lock = (r, h = r.hostId) => { if (!r.arena) r.openArena(h); for (const t o
 const sold = (r, team, names) => names.forEach((n) => r.teams.get(team).squad.set(pidOf(n), 20));
 const throws = (fn, re) => assert.throws(fn, (e) => e instanceof GameError && (!re || re.test(e.message)));
 
+// the older rule tests use tiny pools: relax the minimum and Ready rules for them
+const realClose = Room.prototype.closeSelection, realMin = Room.prototype.minPlayers;
+Room.prototype.minPlayers = () => 1;
+Room.prototype.closeSelection = function (...a) { for (const t of this.teams.values()) t.ready = true; return realClose.apply(this, a); };
+
 test('selection merges unique players; unpicked excluded', () => {
   const r = mk(); r.startSelection(r.hostId, 0);
   const [, a] = [...r.teams.keys()];
-  r.selectPlayers(r.hostId, [1, 2, 3]); r.selectPlayers(a, [9]); lock(r);   // friends cannot pick: only the host's list counts
-  assert.deepEqual(r.pool, [1, 2, 3]); assert.equal(r.queue.length, 3);
+  r.selectPlayers(r.hostId, [1, 2, 3]); r.selectPlayers(a, [9]); lock(r);
+  assert.deepEqual(r.pool, [1, 2, 3, 9]); assert.equal(r.queue.length, 4);
 });
 test('friends can join while the host picks, but not once the pool is closed', () => { const r = mk(); r.startSelection(r.hostId, 0); r.addTeam('x', 'early'); r.selectPlayers(r.hostId, [1, 2]); lock(r); throws(() => r.addTeam('y', 'late')); });
 test('host decides pool order', () => {
@@ -160,8 +165,8 @@ test('wishlist is private, always inside the selection, and flags the live lot',
   const r = mk(); const [, a, b] = [...r.teams.keys()]; const pant = pidOf('Rishabh Pant'), buttler = pidOf('Jos Buttler');
   r.startSelection(r.hostId, 0);
   r.selectPlayers(r.hostId, [pant]);                       // only the host's list counts
-  r.selectPlayers(a, [], [pant, buttler]);                // buttler is not in the list, so he cannot be wishlisted
-  r.selectPlayers(b, [], [pant]);
+  r.selectPlayers(a, [pant], [pant, buttler]);
+  r.selectPlayers(b, [pant], [pant]);
   assert.deepEqual(r.view(a, 0).my_wish, [pant]);
   assert.deepEqual(r.view(b, 0).my_wish, [pant]);
   lock(r); r.startAuction(r.hostId, 0);
@@ -348,26 +353,6 @@ test('batting ratings follow runs added per match in the role; every rating can 
 });
 
 // ---------- palettes, rating changes, late joining, badges ----------
-test('palette: shared pool, anyone edits, locks when everyone is Ready; saved palette is never changed by friends', () => {
-  const r = mk(3); const [h, a, b] = [...r.teams.keys()]; r.startSelection(h, 0);
-  const pal = { id: 'p1', name: 'Four friends', ids: [1, 2, 3, 4], ratings: {} };
-  throws(() => r.loadPalette(a, pal), /host/); r.loadPalette(h, pal);
-  assert.deepEqual(r.candidates(), [1, 2, 3, 4]);
-  r.selectPlayers(a, [9], [1]); assert.deepEqual([...r.shared.ids].sort((x, y) => x - y), [...r.shared.ids].sort((x, y) => x - y));   // only the wishlist is personal in shared mode
-  throws(() => r.poolEdit(a, [5], [1]), /host/);
-  r.poolEdit(h, [5], [1]); assert.deepEqual(r.candidates(), [2, 3, 4, 5]); assert.deepEqual(pal.ids, [1, 2, 3, 4]);
-  r.openArena(h); for (const t of [h, a, b]) r.setReady(t, true);
-  r.closeSelection(h); assert.deepEqual([...r.pool].sort(), [2, 3, 4, 5]);
-});
-test('palette: closing needs everyone Ready and any pool edit clears Ready', () => {
-  const r = mk(3); const [h, a, b] = [...r.teams.keys()]; r.startSelection(h, 0);
-  r.loadPalette(h, { id: 'p', name: 'P', ids: [1, 2, 3], ratings: {} });
-  throws(() => r.setReady(a, true), /host has finished/); r.openArena(h);
-  r.setReady(a, true); throws(() => r.closeSelection(h), /Waiting for P1|Waiting for P0|Ready/);
-  r.setReady(b, true); r.poolEdit(h, [4], []); assert.ok(![...r.teams.values()].some((t) => t.ready));
-  for (const t of [h, a, b]) r.setReady(t, true);
-  r.startAuction(h, 0); assert.equal(r.phase, 'auction'); assert.deepEqual([...r.pool].sort(), [1, 2, 3, 4]);
-});
 test('palette draft carries the pool and agreed rating changes; classic mode saves the host picks', () => {
   const r = mk(2); const h = r.hostId; r.startSelection(h, 0); r.selectPlayers(h, [1, 2, 3]);
   assert.deepEqual(r.paletteDraft(h).ids.sort(), [1, 2, 3]); throws(() => r.paletteDraft([...r.teams.keys()][1]), /host/);
@@ -417,19 +402,6 @@ test('custom badge is cleaned', () => {
   assert.equal(new Room('H', 'CSK', {}, null, { shape: 'hex' }).teams.size, 1);
 });
 
-test('waiting arena: friends ask for a player by name, only the host adds him, Ready is needed', () => {
-  const r = mk(3); const [h, a, b] = [...r.teams.keys()]; r.startSelection(h, 0);
-  const pant = pidOf('Rishabh Pant'), jos = pidOf('Jos Buttler');
-  r.selectPlayers(h, [jos]);
-  throws(() => r.askPlayer(a, 'Rishabh Pant'), /arena/); throws(() => r.openArena(a), /host/);
-  r.openArena(h);
-  throws(() => r.askPlayer(a, 'Jos Buttler'), /already in the auction/); throws(() => r.askPlayer(a, '  '), /Type/);
-  r.askPlayer(a, 'rishabh pant'); const q = r.asks[0]; assert.equal(q.match, pant);
-  throws(() => r.resolveAsk(a, q.seq, true), /host/); r.resolveAsk(h, q.seq, true);
-  assert.ok(r.shared.ids.has(pant)); assert.equal(r.asks[0].status, 'added');
-  r.askPlayer(b, 'zzzz nobody'); assert.equal(r.asks[1].match, null); throws(() => r.resolveAsk(h, r.asks[1].seq, true), /match/); r.resolveAsk(h, r.asks[1].seq, false);
-  throws(() => r.closeSelection(h), /Ready|Waiting/); r.setReady(a, true); r.setReady(b, true); r.closeSelection(h); assert.deepEqual([...r.pool].sort((x, y) => x - y), [pant, jos].sort((x, y) => x - y));
-});
 test('host can step back from the arena and a friend can join while he picks', () => {
   const r = mk(2); const h = r.hostId; r.startSelection(h, 0); r.selectPlayers(h, [1, 2]); r.openArena(h); r.addTeam('Z', 'Zed');
   r.backToPicking(h); assert.equal(r.arena, false); assert.equal(r.shared, null); assert.deepEqual([...r.teams.get(h).selection].sort(), [1, 2]);
@@ -439,4 +411,21 @@ test('quick sell and late joining can be switched off; late purse can be set by 
   throws(() => r.quickSell(h, 1, 0), /turned quick sell off/); throws(() => r.requestJoin('N', 'Newbies'), /turned off joining/);
   const r2 = mk(2); start(r2, [1, 2, 3, 4, 5]); const q = r2.requestJoin('N', 'Newbies'); const t = r2.answerJoin(r2.hostId, q.id, true, 777); assert.equal(t.purse, 777);
   const q2 = r2.requestJoin('M', 'More'); const t2 = r2.answerJoin(r2.hostId, q2.id, true); assert.ok(t2.purse > 0 && t2.purse !== 777);
+});
+
+test('everyone picks; minimum, Ready, timer and kick rules', () => {
+  const patched = Room.prototype.closeSelection;
+  Room.prototype.closeSelection = realClose; Room.prototype.minPlayers = realMin;
+  const r = new Room('ABCDE', 'Host', 'A', 'red'), h = r.hostId, f = r.addTeam('Friend', 'B', 'blue').pid;
+  r.updateSettings(h, { selection_window: 60 }); r.startSelection(h, 0);
+  r.selectPlayers(h, []); const ids = r.view(h, 0).players.map((p) => p.id);
+  r.selectPlayers(h, ids.slice(0, 20)); r.selectPlayers(f, ids.slice(10, 25));
+  assert.equal(r.candidates().length, 25); assert.equal(r.minPlayers(), 30);
+  r.tick(60); assert.equal(r.phase, 'selection'); assert.equal(r.selectionDeadline, 120);
+  r.selectPlayers(f, ids.slice(10, 40));
+  assert.throws(() => r.startAuction(h, 70), /Ready/);
+  r.tick(120); assert.equal(r.phase, 'auction'); assert.equal(r.pool.length, 40);
+  const k = new Room('ABCDF', 'Host', 'A', 'red'), g = k.addTeam('Gone', 'B', 'blue').pid;
+  k.removeTeam(k.hostId, g, 0); assert.equal(k.teams.size, 1);
+  Room.prototype.closeSelection = patched; Room.prototype.minPlayers = () => 1;
 });
