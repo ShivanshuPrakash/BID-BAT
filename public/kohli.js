@@ -8,6 +8,7 @@
   const SPECIALS = {
     'Virat Kohli': { cls: 'kohli', img: '/epic/king-poster.jpg', t1: 'THE KING', t2: 'HAS ARRIVED', words: ['', '10 CR. THE STORM BREAKS.', '20 CR. NOBODY BLINKS.', '30 CR. UNSTOPPABLE.', '40 CR. THE KING DECIDES.'] },
     'AB de Villiers': { cls: 'abd', img: '/epic/abd-poster.jpg', t1: 'THE ALIEN', t2: 'HAS ARRIVED', words: ['', '10 CR. SIGNAL DETECTED.', '20 CR. NOT FROM THIS EARTH.', '30 CR. 360 DEGREES.', '40 CR. THE ALIEN LANDS.'] },
+    'Chris Gayle': { cls: 'cg', img: '/epic/gayle-poster.jpg', t1: 'UNIVERSE BOSS', t2: 'HAS ARRIVED', words: ['', '10 CR. GAYLE STORM WARMING UP.', '20 CR. SIXES FROM ANOTHER PLANET.', '30 CR. THE BOSS DOES NOT ASK.', '40 CR. UNIVERSE BOSS RULES.'] },
   };
   const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   function intro() {
@@ -17,6 +18,15 @@
     document.body.appendChild(el);
     introT = setTimeout(end, 2800); el.addEventListener('click', end, { once: true });
   }
+  // ABD only: a few drifting fog patches tinted with the colour of the team that is winning the bid (plain gradients, opacity/transform only)
+  let fogEl = null;
+  function fog(on_) {
+    if (!on_ || reduced()) { if (fogEl) { fogEl.remove(); fogEl = null; } return; }
+    if (fogEl) return;
+    fogEl = document.createElement('div'); fogEl.id = 'abdfog';
+    fogEl.innerHTML = '<i></i><i></i><i></i><i></i><i></i>'; document.body.appendChild(fogEl);
+  }
+  function holder(col) { if (fogEl && col) fogEl.style.setProperty('--fg', col); }
   function end() { clearTimeout(introT); if (introEl) { introEl.remove(); introEl = null; } }
   function banner(text) {
     if (!text || reduced()) return;
@@ -30,10 +40,10 @@
     set(who) {
       const sp = who ? SPECIALS[who] : null, flag = !!sp;
       if (flag === on && (!flag || sp === cur)) return;
-      if (on) { body.classList.remove(cur.cls); end(); tier = -1; delete body.dataset.kt; document.querySelectorAll('.kbanner').forEach((n) => n.remove()); on = false; }
-      if (flag) { cur = sp; on = true; body.classList.add(cur.cls); tier = 0; body.dataset.kt = 0; intro(); }
+      if (on) { body.classList.remove(cur.cls); fog(false); end(); tier = -1; delete body.dataset.kt; document.querySelectorAll('.kbanner').forEach((n) => n.remove()); on = false; }
+      if (flag) { cur = sp; on = true; body.classList.add(cur.cls); fog(cur.cls === 'abd'); tier = 0; body.dataset.kt = 0; intro(); }
     },
-    level, bid: level,
+    level, bid: level, holder,
     get on() { return on; },
   };
 })();

@@ -21,7 +21,7 @@ server.listen(0, async () => {
     const gj = await wait(g, (m) => m.type === 'joined');
     await wait(h, (m) => m.type === 'state' && m.state.teams.length === 2);
     tx(h, { action: 'start_selection' });
-    const sel = await wait(g, (m) => m.type === 'state' && m.state.phase === 'selection'); assert.equal(sel.state.players.length, 353);
+    const sel = await wait(g, (m) => m.type === 'state' && m.state.phase === 'selection'); assert.equal(sel.state.players.length, 320);
     const pool = sel.state.players.map((p) => p.id);
     tx(h, { action: 'select_players', ids: pool.slice(0, 20) }); tx(g, { action: 'select_players', ids: pool.slice(10, 30) });
     await wait(h, (m) => m.type === 'state' && m.state.total === 30);

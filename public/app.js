@@ -225,7 +225,7 @@ function render() {
   $('#entry').hidden = true;
   trackFeed(); trackNotices();
   if (window.kohli) window.kohli.set(S.phase === 'auction' && S.step === 'bidding' && S.current ? S.current.name : null);   // his auction turns the whole screen to fire
-  if (window.kohli && window.kohli.on && S.current) window.kohli.level(S.current.bid);
+  if (window.kohli && window.kohli.on && S.current) { window.kohli.level(S.current.bid); const ht = S.current.holder_id && T(S.current.holder_id); window.kohli.holder(ht ? accentOf(ht.color) : '#6ff0b8'); }
   const mine = T(me);
   if (mine) setAcc(mine.color);
   const host = S.host_id === me;
@@ -289,7 +289,8 @@ function lobbyHTML(host) {
         <label class="f">Max overseas per squad<input type="number" id="s_os" min="0" value="${val('s_os', s.max_overseas)}"></label>
         <label class="f">Quick sell button<select id="s_qs"><option value="1" ${+val('s_qs', s.quick_sell === false ? 0 : 1) ? 'selected' : ''}>On: teams can sell a player back for half</option><option value="0" ${!+val('s_qs', s.quick_sell === false ? 0 : 1) ? 'selected' : ''}>Off</option></select></label>
         <label class="f">Joining after the auction starts<select id="s_lj"><option value="1" ${+val('s_lj', s.late_join === false ? 0 : 1) ? 'selected' : ''}>I will decide each time</option><option value="0" ${!+val('s_lj', s.late_join === false ? 0 : 1) ? 'selected' : ''}>Not allowed</option></select></label></div>
-      <div class="row" style="margin-top:12px"><label class="f">Player selection timer<select id="s_sw">${[[0, 'No timer: wait for everyone'], [60, '1 minute'], [120, '2 minutes'], [180, '3 minutes'], [300, '5 minutes'], [600, '10 minutes']].map(([v, l]) => `<option value="${v}" ${+val('s_sw', s.selection_window) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <div class="row" style="margin-top:12px"><label class="f">Computer teams<select id="s_bots">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${+val('s_bots', s.bots || 0) === n ? 'selected' : ''}>${n ? n + ' computer team' + (n > 1 ? 's' : '') + ' (random funny names)' : 'None: only real players'}</option>`).join('')}</select></label>
+        <label class="f">Player selection timer<select id="s_sw">${[[0, 'No timer: wait for everyone'], [60, '1 minute'], [120, '2 minutes'], [180, '3 minutes'], [300, '5 minutes'], [600, '10 minutes']].map(([v, l]) => `<option value="${v}" ${+val('s_sw', s.selection_window) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
       <div class="row" style="margin-top:12px"><label class="f">Auction order<select id="s_mix"><option value="0" ${!+val('s_mix', s.mix ? 1 : 0) ? 'selected' : ''}>Pool by pool (I choose the order)</option><option value="1" ${+val('s_mix', s.mix ? 1 : 0) ? 'selected' : ''}>Mix (all players jumbled, a surprise)</option></select></label></div>
       <div class="row" style="margin-top:12px;${+val('s_mix', s.mix ? 1 : 0) ? 'opacity:.4;pointer-events:none' : ''}">${po(0)}${po(1)}${po(2)}${po(3)}</div>
       <div class="rule"></div><h2>Match venue</h2>
@@ -341,7 +342,9 @@ function bidState() {
 
 function auctionHTML(host) {
   const c = S.current, s = S.settings, mine = T(me);
-  const purses = S.teams.filter((t) => !t.removed).map((t) => `<div class="pur ${c && c.holder_id === t.id ? 'hi' : ''}" style="--c:${accentOf(t.color)}">${badge(t, 'sm')}<div class="nm"><b>${esc(t.team_name)}</b><span>${t.squad.length} of ${s.squad_size} players${t.late ? ' · joined late' : ''}</span></div><div class="mn" data-key="p:${t.id}" data-roll="${t.purse}">${money(t.purse)}</div>${rmBtn(t)}</div>`).join('');
+  const purses = S.teams.filter((t) => !t.removed).map((t) => `<div class="pur ${c && c.holder_id === t.id ? 'hi' : ''}" style="--c:${accentOf(t.color)}">${badge(t, 'sm')}<div class="nm"><b>${esc(t.team_name)}${t.bot ? ' 🤖' : ''}</b><span>${t.squad.length} of ${s.squad_size} players${t.late ? ' · joined late' : ''}</span></div><div class="mn" data-key="p:${t.id}" data-roll="${t.purse}">${money(t.purse)}</div>${rmBtn(t)}</div>`).join('');
+  const tl = (S.trade_log || []).slice().reverse();
+  const tradeAlertsHTML = tl.length ? `<div class="panel"><h2>Trade alerts</h2><div class="log feed">${tl.map((x) => `<div class="fd" style="--c:${x.ac}"><i></i><span><b>${esc(x.a)}</b> traded ${x.a_gives.length ? esc(x.a_gives.join(', ')) : 'no player'} to <b>${esc(x.b)}</b>${x.b_gives.length ? ' for ' + esc(x.b_gives.join(', ')) : ''}${x.cash ? ` (${x.cash > 0 ? esc(x.a) + ' paid ' : esc(x.b) + ' paid '}${money(Math.abs(x.cash))})` : ''}</span></div>`).join('')}</div></div>` : '';
   const feedHTML = feed.slice(0, 12).map((e) => `<div class="fd ${e.id > feedSeen ? 'new' : ''}" style="--c:${e.color}"><i></i><span>${e.html}</span></div>`).join('') || '<p class="sub">Bids and sales will show up here as they happen.</p>';
   const wl = S.my_wishlist.length ? `<div class="panel"><h2>My wishlist</h2>${S.my_wishlist.map((w) => {
     const st = w.status === 'live' ? '<b class="wlive">On stage now</b>' : w.status === 'sold' ? (w.team_id === me ? '<b class="wgot">You got him for ' + money(w.price) + '</b>' : 'Sold to ' + esc(w.team) + ' for ' + money(w.price)) : w.status === 'unsold' ? 'Unsold' : 'Still to come';
@@ -378,7 +381,7 @@ function auctionHTML(host) {
   const pools = `<div class="panel poolbar"><span class="sub">${S.mixed ? 'Mixed order. Players left by type' : 'Pools left'}</span><button class="pchip ${S.mixed ? 'on' : ''}" data-act="nextpool" data-pool="Mix" ${!host || !S.queue_left ? 'disabled' : ''}>Mix<b>${S.queue_left}</b>${S.mixed ? '<em>jumbled</em>' : ''}</button>${s.pool_order.map((p) => `<button class="pchip ${!S.mixed && S.next_pool === p ? 'on' : ''}" data-act="nextpool" data-pool="${p}" ${!host || !S.pools_left[p] ? 'disabled' : ''}>${p}<b>${S.pools_left[p]}</b>${!S.mixed && S.next_pool === p ? '<em>up next</em>' : ''}</button>`).join('')}
     ${host ? '<span class="sub">Tap a type to bring it forward, or Mix to jumble everyone left. The player on stage is not interrupted.</span>' : ''}</div>`;
   return `<div class="panel" style="padding:14px 18px">${settingsSummary()}</div>${pools}
-    <div class="stage"><div>${ctl}${S.step === 'bidding' && S.current ? teamBar(S.current, s) : ''}${main}</div><div class="rail"><div class="panel" style="margin-top:0"><h2>Purses</h2>${purses}</div>${wl}<div class="panel"><h2>Live activity</h2><div class="log feed">${feedHTML}</div></div></div></div>`;
+    <div class="stage"><div>${ctl}${S.step === 'bidding' && S.current ? teamBar(S.current, s) : ''}${main}</div><div class="rail"><div class="panel" style="margin-top:0"><h2>Purses</h2>${purses}</div>${wl}<div class="panel"><h2>Live activity</h2><div class="log feed">${feedHTML}</div></div>${tradeAlertsHTML}</div></div>`;
 }
 
 // the final squad as a pitch: batting order in rows, then impact player and bench
@@ -879,10 +882,10 @@ function thud(sold) {
 function fireHammer(r) {
   // one light stamp for every sale: text only, no canvas, no particles
   const SOLD_PIC = { 'Suresh Raina': '/epic/suresh-raina.jpg' };
-  const sold = r.status === 'SOLD', t = sold ? T(r.team_id) : null, col = t ? accentOf(t.color) : '#9aa0b4', fx = $('#fx'), king = sold && r.player.name === 'Virat Kohli', alien = sold && r.player.name === 'AB de Villiers';
+  const sold = r.status === 'SOLD', t = sold ? T(r.team_id) : null, col = t ? accentOf(t.color) : '#9aa0b4', fx = $('#fx'), king = sold && r.player.name === 'Virat Kohli', alien = sold && r.player.name === 'AB de Villiers', boss = sold && r.player.name === 'Chris Gayle';
   clearTimeout(fireHammer.b); clearTimeout(fireHammer.c);
   fx.className = sold ? '' : 'unsold';
-  fx.innerHTML = `<div class="fx-stage" style="--fc:${col}"><div class="fx-stamp">${sold && SOLD_PIC[r.player.name] ? `<img class="fx-pic" src="${SOLD_PIC[r.player.name]}" alt="">` : ''}<div class="w">${sold ? (king ? 'Sold! The King' : alien ? 'Sold! The Alien' : 'Sold') : 'Unsold'}</div><div class="n">${esc(r.player.name)}</div>
+  fx.innerHTML = `<div class="fx-stage" style="--fc:${col}"><div class="fx-stamp">${sold && SOLD_PIC[r.player.name] ? `<img class="fx-pic" src="${SOLD_PIC[r.player.name]}" alt="">` : ''}<div class="w">${sold ? (king ? 'Sold! The King' : alien ? 'Sold! The Alien' : boss ? 'Sold! Universe Boss' : 'Sold') : 'Unsold'}</div><div class="n">${esc(r.player.name)}</div>
     ${sold && t ? `<div class="p">${badge(t, 'sm')}<span>${esc(r.team)} for ${money(r.price)}</span></div>` : ''}</div></div>`;
   fx.classList.add('on'); thud(sold);
   fireHammer.b = setTimeout(() => fx.classList.add('out'), 2300);
@@ -1233,7 +1236,7 @@ const toggle = (set, id) => (set.has(id) ? set.delete(id) : set.add(id));
 function readSettings() {
   return { purse: Math.round(parseFloat(el$('s_purse').value) * 100), base_price: Math.round(parseFloat(el$('s_base').value) * 100), bid_timer: +el$('s_timer').value,
     increments: el$('s_inc').value.split(',').map((x) => +x.trim()).filter((x) => x > 0), squad_size: +el$('s_sq').value, selection_window: +el$('s_sw').value, max_overseas: +el$('s_os').value,
-    quick_sell: el$('s_qs').value === '1', late_join: el$('s_lj').value === '1', mix: el$('s_mix').value === '1', pool_order: [0, 1, 2, 3].map((i) => el$('p' + i).value), state: el$('s_st').value, ground: el$('s_g').value, conditions: el$('s_cond').value };
+    bots: +el$('s_bots').value, quick_sell: el$('s_qs').value === '1', late_join: el$('s_lj').value === '1', mix: el$('s_mix').value === '1', pool_order: [0, 1, 2, 3].map((i) => el$('p' + i).value), state: el$('s_st').value, ground: el$('s_g').value, conditions: el$('s_cond').value };
 }
 
 document.addEventListener('click', (e) => {

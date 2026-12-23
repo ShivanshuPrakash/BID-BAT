@@ -429,3 +429,17 @@ test('everyone picks; minimum, Ready, timer and kick rules', () => {
   k.removeTeam(k.hostId, g, 0); assert.equal(k.teams.size, 1);
   Room.prototype.closeSelection = patched; Room.prototype.minPlayers = () => 1;
 });
+
+test('computer teams join at the start, bid on their own, never trade, and finish with an XI', () => {
+  const { Room: R } = require('../src/engine');
+  const r = new R('Host', 'Humans', { bots: 2, squad_size: 12 }); const h = r.hostId; let now = 1000;
+  r.startSelection(h, now);
+  r.selectPlayers(h, require('../data/recent_ids.json').slice(0, 60)); r.openArena(h); r.setReady(h, true);
+  assert.equal(realMin.call(r), 36);
+  r.startAuction(h, now);
+  assert.equal([...r.teams.values()].filter((t) => t.bot).length, 2);
+  let g = 0; while (r.phase === 'auction' && g++ < 100000) { now += 0.5; if (r.step === 'bidding' && r.holder === null && Math.random() < 0.3) { try { r.placeBid(h, now); } catch (e) { /* ok */ } } r.tick(now); }
+  assert.equal(r.phase, 'finished');
+  for (const t of r.teams.values()) if (t.bot) assert.equal(t.squad.size, 12);
+  assert.throws(() => r.proposeTrade(h, [...r.teams.values()].find((t) => t.bot).pid, [], [], 5), /Computer teams/);
+});
