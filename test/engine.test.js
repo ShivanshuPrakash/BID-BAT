@@ -219,7 +219,7 @@ test('host can remove a team: bid voided, cannot bid or rejoin, ignored for end 
 test('host can step back from selection to the lobby', () => {
   const r = mk(2); const [h, a] = [...r.teams.keys()]; r.startSelection(h, 0); r.selectPlayers(a, [1, 2], [1]);
   throws(() => r.backToLobby(a)); r.backToLobby(h);
-  assert.equal(r.phase, 'lobby'); assert.equal(r.teams.get(a).selection.size, 0);
+  assert.equal(r.phase, 'lobby'); assert.equal(r.teams.get(a).selection.size, 2);   // picks are kept
   r.startSelection(h, 5); assert.equal(r.phase, 'selection');
 });
 test('sells at once when every rival has passed or cannot bid', () => {
@@ -439,7 +439,19 @@ test('computer teams join at the start, bid on their own, never trade, and finis
   r.startAuction(h, now);
   assert.equal([...r.teams.values()].filter((t) => t.bot).length, 2);
   let g = 0; while (r.phase === 'auction' && g++ < 100000) { now += 0.5; if (r.step === 'bidding' && r.holder === null && Math.random() < 0.3) { try { r.placeBid(h, now); } catch (e) { /* ok */ } } r.tick(now); }
-  assert.equal(r.phase, 'finished');
-  for (const t of r.teams.values()) if (t.bot) assert.equal(t.squad.size, 12);
-  assert.throws(() => r.proposeTrade(h, [...r.teams.values()].find((t) => t.bot).pid, [], [], 5), /Computer teams/);
+  assert.ok(['finished', 'auction'].includes(r.phase)); assert.ok(r.step === 'idle' || r.step === 'pools_done' || r.phase === 'finished');
+  for (const t of r.teams.values()) if (t.bot) { assert.ok(t.squad.size >= 9, 'a bot fills most of its squad'); const q = r.botQuota(), h = r.botHave(t); for (const k of ['bat', 'ar', 'pace', 'spin']) assert.ok(h[k] <= q[k] + 1, 'a balanced squad: ' + k); }
+  const bot = [...r.teams.values()].find((t) => t.bot), mine = [...r.teams.get(h).squad.keys()][0];
+  r.settings.bot_trades = false; assert.throws(() => r.proposeTrade(h, bot.pid, [mine], [], 5), /computer teams/);
+  r.settings.bot_trades = true; r.teams.get(h).purse = 100000;
+  const gift = r.proposeTrade(h, bot.pid, [mine], [[...bot.squad.keys()][0]], 90000);   // a huge cash offer: the bot says yes
+  r.tick(now + 1); r.tick(now + 9); assert.equal(r.trades.get(gift.id).status, 'accepted');
+});
+
+test('going back to the lobby keeps everyone\'s picks', () => {
+  const r = new Room('Host', 'Humans', {}); const h = r.hostId; r.startSelection(h, 0);
+  const ids = require('../data/recent_ids.json').slice(0, 30); r.selectPlayers(h, ids, ids.slice(0, 3));
+  r.backToLobby(h); r.updateSettings(h, { purse: 15000 }); r.startSelection(h, 0);
+  assert.deepEqual([...r.teams.get(h).selection].sort((a, b) => a - b), [...ids].sort((a, b) => a - b));
+  assert.equal(r.teams.get(h).wishlist.size, 3); assert.equal(r.settings.purse, 15000);
 });

@@ -13,7 +13,7 @@ const BIG_JUMP = 500, BIG_LOCK = 3;   // lakh above the current price, and secon
 const RESULT_GAP = 3.8;
 // A few players get their own, longer sold animation (see public/legends.js). Gap = animation length + 0.4 s.
 const INTRO_GAP = { 'Virat Kohli': 3.2, 'AB de Villiers': 3.2, 'Chris Gayle': 3.2 };            // his short entrance
-const LEGEND_GAP = {};                                // every sale now uses the same short stamp
+const LEGEND_GAP = { 'Virat Kohli': 12.4, 'AB de Villiers': 8.6, 'Chris Gayle': 8.6, 'Jasprit Bumrah': 8.2, 'Hardik Pandya': 8.2, 'KL Rahul': 8.2, 'Rajat Patidar': 8.2, 'Bhuvneshwar Kumar': 8.2, 'Josh Hazlewood': 8.2, 'Shreyas Iyer': 8.2, 'Rohit Sharma': 8.2, 'MS Dhoni': 8.2, 'Jos Buttler': 8.2, 'Shubman Gill': 8.2 };   // seconds the result screen is held for each elite animation (see public/legends.js)
 const FRANCHISES = {
   CSK:  { name: 'Chennai Super Kings',         c1: '#F9CD05', c2: '#0A4DA2' },
   MI:   { name: 'Mumbai Indians',              c1: '#005DA0', c2: '#D1AB3E' },
@@ -70,6 +70,9 @@ const P = (id) => PLAYERS.get(id);
 const RECENT = new Set(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'recent_ids.json'), 'utf8')).filter((i) => PLAYERS.has(i)));
 
 
+let COMP = {}; try { COMP = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'computed.json'), 'utf8')).players || {}; } catch { /* batting order falls back to the player type */ }
+const POS = new Map(Object.entries(COMP).filter(([, c]) => c && c.pos != null).map(([k, c]) => [Number(k), Math.round(c.pos * 10) / 10]));   // average batting position in the IPL
+
 // ---- computer teams (bots): the host chooses how many. They bid from the same stats-based ratings, with a style and some randomness ----
 const BOT_NAMES = [
   { n: 'Aggressive Ambani', k: 'spender' }, { n: 'Cautious Chacha', k: 'careful' }, { n: 'Sixer Singh', k: 'stars' },
@@ -77,6 +80,8 @@ const BOT_NAMES = [
 ];
 const BOT_COLORS = ['#e4572e', '#17bebb', '#ffc914', '#76b041', '#a45ee5', '#ff6f91', '#2e86ab', '#f18f01', '#c73e1d', '#6a994e'];
 const rnd = (a, b) => a + Math.random() * (b - a);
+const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
+const fmtL = (l) => (l >= 100 ? `₹${+(l / 100).toFixed(2)} Cr` : `₹${l} L`);
 // how much a player is worth to a bot, in lakh, before its style, mood and the team's needs. Good players are worth a LOT.
 function rawWorth(p, base) {
   let r = rating.baseRating(p.id);
@@ -98,7 +103,7 @@ class Team {
 class Room {
   constructor(hostName, teamName, settings = {}, color, badge) {
     const s = { purse: 12000, base_price: 100, bid_timer: 15, increments: [100, 250, 500], squad_size: 15, max_overseas: 8,
-      selection_window: 120, quick_sell: true, late_join: true, bots: 0, pool_order: [...POOLS], mix: false, ground: '', state: '', conditions: '', ...settings };
+      selection_window: 120, quick_sell: true, late_join: true, bots: 0, bot_trades: true, pool_order: [...POOLS], mix: false, ground: '', state: '', conditions: '', ...settings };
     Room.validateSettings(s);
     this.settings = s;
     this.code = roomCode();
@@ -127,7 +132,7 @@ class Room {
     if (!(s.purse > 0) || !(s.base_price > 0) || !(s.bid_timer > 0)) fail('purse, base price and timer must be positive');
     if (!Array.isArray(s.increments) || !s.increments.length || s.increments.some((i) => !(i > 0))) fail('increments must be positive numbers');
     if (!(s.max_overseas >= 0)) fail('max_overseas cannot be negative');
-    s.bots = Math.max(0, Math.min(9, Math.floor(Number(s.bots) || 0))); s.quick_sell = s.quick_sell !== false; s.late_join = s.late_join !== false;
+    s.bot_trades = s.bot_trades !== false; s.bots = Math.max(0, Math.min(9, Math.floor(Number(s.bots) || 0))); s.quick_sell = s.quick_sell !== false; s.late_join = s.late_join !== false;
   }
   hostOnly(pid) { if (pid !== this.hostId) fail('Only the host can do that'); }
 
@@ -203,8 +208,9 @@ class Room {
     this.hostOnly(pid);
     if (this.phase !== 'selection') fail('You can only go back before the auction starts');
     this.phase = 'lobby'; this.pool = []; this.queue = []; this.selectionDeadline = 0;
+    if (this.shared && !this.shared.palette_id) this.teams.get(this.hostId).selection = new Set(this.shared.ids);   // picks are kept: going back to change settings never loses them
     this.shared = null; this.arena = false; this.asks = []; this.adj = new Map(); this.props.clear(); this.ratingsOpen = false;
-    for (const t of this.teams.values()) { t.selection.clear(); t.wishlist.clear(); t.ready = false; }
+    for (const t of this.teams.values()) t.ready = false;
   }
   closeSelection(pid, now = 0) {
     if (pid != null) this.hostOnly(pid);
@@ -438,30 +444,66 @@ class Room {
     }
     this.say(`${n} computer team${n > 1 ? 's' : ''} joined the auction`);
   }
-  /** what the bot's squad still needs: more than 1 = wants this kind of player badly */
+  /** how many of each kind a balanced squad of this size has: keeper-batters, batters, all-rounders, pace bowlers, spinners */
+  botQuota() {
+    const n = this.settings.squad_size, ar = Math.max(2, Math.round(n * 0.17)), bat = Math.max(5, Math.round(n * 0.3)), spin = Math.max(2, Math.round(n * 0.13)), pace = Math.max(3, n - bat - ar - spin);
+    return { bat, ar, pace, spin, wk: n >= 12 ? 2 : 1 };
+  }
+  botKind(p) { return p.type === 'All-rounder' ? 'ar' : p.type === 'Spinner' ? 'spin' : p.type === 'Bowler' ? 'pace' : 'bat'; }
+  botHave(t) { const h = { bat: 0, ar: 0, pace: 0, spin: 0, wk: 0 }; for (const i of t.squad.keys()) { const p = P(i); h[this.botKind(p)]++; if (p.wicketkeeper) h.wk++; } return h; }
+  /** a balanced squad: 1 = neutral, above 1 = badly needed, 0 = the squad cannot take another of this kind */
   botNeed(t, p) {
-    const size = this.settings.squad_size, have = { wk: 0, ar: 0, bat: 0, bowl: 0 };
-    for (const i of t.squad.keys()) have[roleOf(P(i))]++;
-    const want = { wk: Math.max(1, Math.round(size * 0.1)), ar: Math.round(size * 0.22), bat: Math.round(size * 0.3), bowl: Math.round(size * 0.35) };
-    const k = roleOf(p), gap = want[k] - have[k];
-    if (k === 'wk' && !t.hasKeeper()) return 1.5;
-    let m = gap > 0 ? 1 + Math.min(0.6, gap * 0.2) : gap < 0 ? 0.75 : 1;
-    if (p.overseas) m *= t.overseasCount() >= this.settings.max_overseas - 1 ? 0.6 : 1;
+    const q = this.botQuota(), h = this.botHave(t), k = this.botKind(p), left = this.settings.squad_size - t.squad.size;
+    const gap = q[k] - h[k];
+    // slots left must stay enough to fill every kind that is still short
+    const short = Object.keys(q).filter((x) => x !== 'wk').reduce((n, x) => n + Math.max(0, q[x] - h[x]), 0);
+    if (h.wk < 1 && !p.wicketkeeper && left <= 2) return 0;                          // a keeper is a must: keep the last spots for one
+    if (gap <= 0 && left <= short) return 0;                                       // the rest of the squad is reserved for the kinds still missing
+    if (gap <= -1) return 0;                                                       // never more than one over the plan
+    let m = gap >= 2 ? 1.35 : gap === 1 ? 1.15 : gap === 0 ? 0.6 : 0.35;
+    if (p.wicketkeeper && h.wk < q.wk) m *= h.wk === 0 ? 1.5 : 1.15;
+    if (p.overseas) m *= t.overseasCount() >= this.settings.max_overseas - 1 ? 0.5 : 1;
     return m;
   }
-  /** the most a bot will pay for this player, in lakh. There is no fixed cap: every bot and every player gets its own random ceiling,
-   *  and now and then a bot falls in love with a player and goes far beyond his value. Only the money needed to fill the squad is kept back. */
+  /** what the bot can afford to spend on one player right now: a share of the money it can free up, bigger as the squad fills up */
+  botBudget(t, good) {
+    const base = this.settings.base_price, N = this.settings.squad_size, left = N - t.squad.size;
+    const keep = Math.max(0, left - 1) * base * (left > N / 2 ? 1.7 : 1.25);       // enough to fill the remaining spots with decent players
+    const avail = Math.max(0, t.purse - keep), done = 1 - left / N;
+    const frac = 0.2 + 0.8 * Math.pow(done, 1.4);                                    // 20% of the spare money early on, nearly all of it near the end
+    return Math.min(avail * Math.min(1, frac * (good ? 1.4 : 1)), left <= 1 ? Infinity : this.settings.purse * 0.3);   // no single player takes more than 30% of a full purse
+  }
+  /** the most a bot will pay for this player, in lakh. No fixed number: each bot and each player gets its own random ceiling, and now and then a bot is
+   *  obsessed with a player. But the squad plan and the money plan always hold. */
   botMax(t, p) {
     const base = this.settings.base_price, step = Math.min(...this.settings.increments), w = rawWorth(p, base), good = w >= base * 3;
-    if (!t.lotNoise.has(p.id)) t.lotNoise.set(p.id, rnd(0.75, 1.5) * (Math.random() < (good ? 0.22 : 0.06) ? rnd(1.6, 3) : 1));   // sometimes an obsession
-    let v = w * t.mood * t.lotNoise.get(p.id) * this.botNeed(t, p);
-    if (t.style === 'stars') v *= good ? 1.5 : 0.6;
+    const need = this.botNeed(t, p); if (need === 0) return 0;
+    if (!t.lotNoise.has(p.id)) t.lotNoise.set(p.id, rnd(0.8, 1.45) * (Math.random() < (good ? 0.15 : 0.04) ? rnd(1.3, 1.9) : 1));
+    let v = w * t.mood * t.lotNoise.get(p.id) * need;
+    if (t.style === 'stars') v *= good ? 1.35 : 0.65;
     else if (t.style === 'bargain') v *= good ? 0.95 : 1.1;
     else if (t.style === 'careful') v *= 0.9;
-    else if (t.style === 'spender') v *= 1.3;
-    const left = this.settings.squad_size - t.squad.size - 1;
-    const cap = t.purse - Math.max(0, left) * base;
-    return Math.floor(Math.min(v, cap) / step) * step;
+    else if (t.style === 'spender') v *= 1.2;
+    return Math.floor(Math.min(v, this.botBudget(t, good), t.purse) / step) * step;
+  }
+  // ---- trading with computer teams ----
+  botTrades(now) {
+    let changed = false;
+    if (!this.settings.bot_trades) return false;
+    for (const tr of this.trades.values()) {
+      if (tr.status !== 'pending') continue; const b = this.teams.get(tr.to); if (!b || !b.bot) continue;
+      if (tr.botAt == null) { tr.botAt = now + rnd(2, 5); continue; }
+      if (now < tr.botAt) continue;
+      const base = this.settings.base_price, w = (i) => rawWorth(P(i), base);
+      const got = tr.give.reduce((s, i) => s + w(i) * Math.max(0.5, this.botNeed(b, P(i)) || 0.5), 0) + tr.cash, lose = tr.get.reduce((s, i) => s + w(i), 0);
+      const want = lose * (b.tradeMargin = b.tradeMargin || rnd(1.1, 1.5));
+      let ok = got >= want && (lose > 0 || tr.cash > 0);
+      if (ok) { try { this.respondTrade(b.pid, tr.id, true, pickOne(['Done deal!', 'Pleasure doing business.', 'Fine, shake on it.'])); changed = true; continue; } catch (e) { if (!(e instanceof GameError)) throw e; ok = false; } }
+      const gap = Math.max(0, Math.ceil((want - got) / 25) * 25);
+      try { this.respondTrade(b.pid, tr.id, false, got >= want * 0.75 && gap ? `Close. Add about ${fmtL(gap)} and we have a deal.` : pickOne(['Not interested.', 'Come back with a better offer.', 'Nope, nice try.'])); } catch (e) { if (!(e instanceof GameError)) throw e; }
+      changed = true;
+    }
+    return changed;
   }
   botTick(now) {
     if (this.step !== 'bidding' || this.paused || now < this.lockUntil) return false;
@@ -576,6 +618,7 @@ class Room {
   }
   /** Advance time-based events. Returns true if state changed. */
   tick(now) {
+    if (this.botTrades(now)) return true;
     if (this.phase === 'selection' && !this.pool.length && this.timeUp(now)) {   // timer over: start, or give one more minute
       if (this.candidates().length >= this.minPlayers()) this.startAuction(this.hostId, now);
       else { this.selectionDeadline = now + 60; this.unready(); this.say('Not enough players yet: 1 extra minute'); }
@@ -661,7 +704,7 @@ class Room {
   proposeTrade(pid, toPid, give, get, cash = 0, message = '') {
     if (!['auction', 'finished'].includes(this.phase)) fail('Trading opens once the auction starts');
     if (!this.teams.has(toPid) || toPid === pid) fail('Pick another team to trade with');
-    if (this.teams.get(toPid).bot) fail('Computer teams do not trade');
+    if (this.teams.get(toPid).bot && !this.settings.bot_trades) fail('The host has turned off trading with computer teams');
     if (this.teams.get(toPid).removed || this.teams.get(pid).removed) fail('A removed team cannot trade');
     if (!give.length && !get.length && !cash) fail('Empty trade');
     const tr = { id: ++this.tradeSeq, frm: pid, to: toPid, give: [...give], get: [...get], cash: Math.trunc(cash), status: 'pending', log: [] };
@@ -764,7 +807,7 @@ class Room {
 
   // ---- views ----
   view(viewer, now) {
-    const pl = (i) => { const p = P(i); return { id: i, name: p.name, type: p.type, overseas: p.overseas, wicketkeeper: p.wicketkeeper, bat: p.bat || '', bowl: p.bowl || '', photo: photoOf(p), team: p.team || '', season: p.season || 0, legacy: !!p.legacy }; };
+    const pl = (i) => { const p = P(i); return { id: i, name: p.name, type: p.type, overseas: p.overseas, wicketkeeper: p.wicketkeeper, bat: p.bat || '', bowl: p.bowl || '', photo: photoOf(p), team: p.team || '', season: p.season || 0, legacy: !!p.legacy, pos: POS.get(i) ?? null, rt: rating.baseRating(i) }; };
     const teams = [...this.teams.values()].map((t) => ({
       id: t.pid, name: t.name, team_name: t.teamName, franchise: t.franchise, color: t.color, color2: t.color2,
       purse: t.purse, connected: t.connected, bot: !!t.bot, is_host: t.pid === this.hostId,

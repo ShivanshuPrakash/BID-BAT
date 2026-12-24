@@ -6,8 +6,8 @@
   const slug = (n) => n.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const LEGENDS = {
     'Virat Kohli': { theme: 'king', title: 'The King', sub: 'King of Cricket · 18', dur: 12000, ph: 2900, tt: 3700, sd: 7200, pal: ['#f5c542', '#ffe38a', '#ff8a1f'], full: true, img: '/epic/virat-kohli.jpg' },
-    'AB de Villiers': { theme: 'alien', title: 'The Alien', sub: 'AB de Villiers · 17', dur: 7800, ph: 1800, tt: 2000, sd: 4400, pal: ['#3dffb0', '#b6ffe3', '#7a5cff'] },
-    'Chris Gayle': { theme: 'boss', title: 'Universe Boss', sub: 'Chris Gayle · 333', dur: 7800, ph: 1800, tt: 2000, sd: 4400, pal: ['#ff5a2a', '#ffd0a0', '#c01818'] },
+    'AB de Villiers': { theme: 'alien', title: 'The Alien', sub: 'Mr. 360 · 17', dur: 8200, ph: 1700, tt: 1400, sd: 4700, pal: ['#3dffb0', '#b6ffe3', '#7a5cff'], img: '/epic/abd-poster.jpg' },
+    'Chris Gayle': { theme: 'universe', title: 'The Universe Boss', sub: 'Chris Gayle · 333', dur: 8200, ph: 1700, tt: 1400, sd: 4700, pal: ['#ff5a2a', '#ffd0a0', '#c01818'], img: '/epic/gayle-poster.jpg' },
     'Jasprit Bumrah': { theme: 'boom', title: 'Boom Boom', sub: 'Bumrah', dur: 7800, ph: 1800, tt: 900, sd: 4300, pal: ['#2f8cff', '#ff8a1f', '#ffffff'] },
     'Hardik Pandya': { theme: 'clutch', title: 'Clutch Pandya', sub: 'Last ball. Six needed. No problem.', dur: 7800, ph: 2400, tt: 2500, sd: 4600, pal: ['#3d7bff', '#ffd54a', '#ff4b4b'] },
     'KL Rahul': { theme: 'silk', title: 'कमाल लाजवाब', sub: 'Kamal Lajawab Rahul', dur: 7800, ph: 1000, tt: 1100, sd: 3900, pal: ['#2fd0c0', '#f0c96a', '#ffffff'] },
@@ -72,6 +72,11 @@
     thala: (ac, t) => { const beats = [0, 0.35, 0.7, 0.9, 1.25, 1.6, 1.8, 2.15]; beats.forEach((d, i) => { kick(ac, t + 0.4 + d, i % 2 ? 150 : 110, 0.8, 0.22); noise(ac, t + 0.4 + d, 0.1, 0.35, 2500, 900, 'bandpass', 2); });
       for (let k = 0; k < 2; k++) { const o = ac.createOscillator(), l = ac.createOscillator(), lg = ac.createGain(), g = ac.createGain(), b = t + 2.5 + k * 0.5; o.type = 'sine'; o.frequency.value = 2900; l.frequency.value = 38; lg.gain.value = 120; l.connect(lg).connect(o.frequency); env(ac, g, b, 0.22, 0.02, 0.4); o.connect(g).connect(out(ac)); o.start(b); l.start(b); o.stop(b + 0.5); l.stop(b + 0.5); }
       pad(ac, t + 2.2, [N.D4, N.A4, N.D4 * 2, N.A4 * 2], 4, 0.14, 'triangle', 0.4, 2800); kick(ac, t + 2.3, 70, 0.9, 0.7); },
+    universe: (ac, t) => { [0.5, 1.05, 1.6, 2.15].forEach((d, i) => { kick(ac, t + d, 62, 1, 0.5); noise(ac, t + d, 0.1, 0.9, 6000, 1800, 'highpass'); noise(ac, t + d + 0.2, 0.8, 0.3, 500, 2800, 'bandpass', 0.6); });
+      pad(ac, t + 2.8, [N.A2, N.E3, N.A3], 4, 0.25, 'sawtooth', 0.1, 900); kick(ac, t + 2.8, 48, 1, 1.0); noise(ac, t + 2.8, 1.2, 0.6, 5000, 100, 'lowpass'); },
+    alien: (ac, t) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(1400, t); o.frequency.exponentialRampToValueAtTime(180, t + 1.0); env(ac, g, t, 0.25, 0.05, 1.0); o.connect(g).connect(out(ac)); o.start(t); o.stop(t + 1.1);
+      pad(ac, t + 0.6, [N.A2, N.E3, N.G3], 3.4, 0.2, 'sine', 0.8, 900); [2.0, 2.5].forEach((d) => { kick(ac, t + d, 80, 0.8, 0.4); noise(ac, t + d, 0.5, 0.5, 6000, 800, 'highpass'); tone(ac, t + d, 880, 0.3, 0.25, 'sine'); });
+      kick(ac, t + 3.0, 55, 1, 0.9); },
     boss: (ac, t) => {
       [0.6, 1.2, 1.8].forEach((d, i) => { kick(ac, t + d, 58, 1, 0.55); noise(ac, t + d, 0.1, 0.9, 6000, 1800, 'highpass'); tone(ac, t + d, 200 + i * 40, 0.1, 0.4, 'square', 0.001); noise(ac, t + d + 0.3, 0.9, 0.3 + i * 0.08, 500, 2600, 'bandpass', 0.6); });
       noise(ac, t + 0.2, 5, 0.18, 300, 1400, 'bandpass', 0.5);
@@ -214,6 +219,37 @@
       once(S, 'fin', t, 2300, () => { hit(1, 24); S.cx = cx; S.cy = H * 0.45; rings(S, t, W, H, 2300, pal[0], 3); emit(S, 80, cx, H * 0.4, 13, [pal[0], pal[1], '#fff'], { dl: 0.012, g: 0.07 }); });
       once(S, 'conf', t, 4400, () => { emit(S, 90, cx, H * 0.3, 10, [pal[0], pal[1], pal[2], '#fff'], { dl: 0.009, g: 0.09, kind: 'rect' }); });
     },
+    // Gayle: a red planet hangs in the sky and the Universe Boss hits sixes out of the world, "SIX!" flashing on each one
+    universe(g, t, W, H, S, hit, pal) {
+      const px = W * 0.2, py = H * 0.27, pr = Math.min(W, H) * 0.26, k = clamp01(t / 900);
+      g.save(); g.globalAlpha = 0.9 * k; const gr = g.createRadialGradient(px - pr * 0.3, py - pr * 0.3, pr * 0.1, px, py, pr);
+      gr.addColorStop(0, '#ffb070'); gr.addColorStop(0.45, pal[0]); gr.addColorStop(1, '#2a0504'); g.fillStyle = gr; g.beginPath(); g.arc(px, py, pr * (0.94 + 0.06 * k), 0, TAU); g.fill();
+      g.globalAlpha = 0.35 * k; g.strokeStyle = pal[1]; g.lineWidth = 3; g.beginPath(); g.ellipse(px, py, pr * 1.55, pr * 0.34, -0.35, 0, TAU); g.stroke(); g.restore(); g.globalAlpha = 1;
+      const sx = W * 0.5, sy = H * 0.88;
+      [[500, -0.7, 0.9], [1050, 0.75, 1.1], [1600, -0.2, 1.3], [2150, 0.4, 1.0]].forEach(([at, dx, hh], i) => {
+        const kk = (t - at) / 1000;
+        once(S, 'six' + i, t, at, () => { hit(0.55, 18); S.cx = sx; S.cy = sy; rings(S, t, W, H, at, pal[i % 2], 2); emit(S, 36, sx, sy, 10, [pal[0], pal[1], '#fff'], { dl: 0.025, g: 0.06 }); });
+        if (kk < 0 || kk > 1.05) return; const q0 = Math.min(1, kk), ex = sx + dx * W * 0.9, ey = -H * 0.25, X = (q) => sx + (ex - sx) * q, Y = (q) => sy + (ey - sy) * q - Math.sin(q * Math.PI) * H * 0.3 * hh;
+        for (let j = 0; j < 12; j++) { const q = Math.max(0, q0 - j * 0.02); g.globalAlpha = (1 - j / 12) * 0.7; g.fillStyle = j < 2 ? '#fff' : pal[0]; g.beginPath(); g.arc(X(q), Y(q), 13 - j * 0.8, 0, TAU); g.fill(); }
+        g.globalAlpha = clamp01(1 - kk) ; g.fillStyle = '#fff'; g.font = `900 ${Math.min(W, H) * 0.09}px Impact,Arial Black,sans-serif`; g.textAlign = 'center'; g.fillText('SIX!', Math.min(W * 0.9, Math.max(W * 0.1, X(Math.min(q0, 0.55)))), Math.max(H * 0.08, Y(Math.min(q0, 0.55)))); g.globalAlpha = 1; });
+      once(S, 'fin', t, 2800, () => { hit(1, 22); S.cx = W / 2; S.cy = H * 0.45; rings(S, t, W, H, 2800, pal[0], 3); emit(S, 70, W / 2, H * 0.4, 12, [pal[0], pal[1], '#fff'], { dl: 0.012, g: 0.07 }); });
+    },
+    // ABD: a saucer lands, a green beam opens, then fours and sixes shoot out in every direction: Mr. 360
+    alien(g, t, W, H, S, hit, pal) {
+      const cx = W / 2, cy = H * 0.5, d = clamp01(t / 1000), uy = -H * 0.1 + (H * 0.14 + H * 0.1) * ease(d);
+      if (t > 500) { const bw = clamp01((t - 500) / 600); g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.22 * bw; g.fillStyle = pal[0]; g.beginPath(); g.moveTo(cx - 26, uy + 18); g.lineTo(cx + 26, uy + 18); g.lineTo(cx + W * 0.3 * bw, H); g.lineTo(cx - W * 0.3 * bw, H); g.fill(); g.restore(); g.globalAlpha = 1; }
+      const fly = t > 3600 ? ease(clamp01((t - 3600) / 700)) : 0, y = uy - fly * H * 0.4;
+      g.fillStyle = '#9fb4ad'; g.beginPath(); g.ellipse(cx, y + 12, 74, 17, 0, 0, TAU); g.fill();
+      g.fillStyle = pal[1]; g.globalAlpha = 0.85; g.beginPath(); g.ellipse(cx, y + 2, 34, 22, 0, Math.PI, TAU); g.fill(); g.globalAlpha = 1;
+      for (let i = -2; i <= 2; i++) { g.fillStyle = (Math.floor(t / 180) + i) % 2 ? pal[0] : '#fff'; g.beginPath(); g.arc(cx + i * 26, y + 14, 4, 0, TAU); g.fill(); }
+      S.cx = cx; S.cy = cy;
+      [2000, 2500].forEach((at, w) => once(S, 'ring' + w, t, at, () => { hit(0.8, 16); rings(S, t, W, H, at, pal[w], 2); S['b' + w] = at; }));
+      for (const w of [0, 1]) { const at = S['b' + w]; if (!at) continue; const k = (t - at) / 1100; if (k < 0 || k > 1.05) continue;
+        const n = 8, off = w ? Math.PI / n : 0, far = Math.hypot(W, H) * 0.7;
+        for (let i = 0; i < n; i++) { const a = off + i * TAU / n, q0 = Math.min(1, k);
+          for (let j = 0; j < 9; j++) { const q = Math.max(0, q0 - j * 0.03), r = far * ease(q); g.globalAlpha = (1 - j / 9) * 0.8; g.fillStyle = j < 2 ? '#fff' : pal[w ? 2 : 0]; g.beginPath(); g.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 11 - j, 0, TAU); g.fill(); } } g.globalAlpha = 1; }
+      once(S, 'fin', t, 3000, () => { hit(1, 20); emit(S, 60, cx, cy, 12, [pal[0], pal[1], '#fff'], { dl: 0.012, g: 0.04 }); });
+    },
     king(g, t, W, H, S, hit, pal) {
       const gold = pal[0], cx = W / 2;
       // stage 1: floodlights switch on, one by one
@@ -241,6 +277,8 @@
   // ---------- dark cinematic layer in FRONT of the photo: smoke, fire, thunderstorm, rain ----------
   // per theme: smoke tint, fire (start ms, strength, where), storm (lightning every few seconds), rain
   const ATM = {
+    universe: { smoke: [200, 60, 30], fire: [1400, 0.5, 'all'], storm: 0.5 },
+    alien:  { smoke: [60, 190, 140], fire: null, storm: 0.5 },
     king:   { smoke: [200, 170, 120], fire: [2200, 1.5, 'all'], storm: 1, strike: 1.4 },
     boss:   { smoke: [200, 60, 140], fire: [1400, 0.6, 'all'], storm: 0.7 },
     hitman: { smoke: [110, 140, 210], fire: [1200, 0.8, 'all'], storm: 1 },
@@ -302,6 +340,8 @@
     royal: () => '<div class="lgcurt l"></div><div class="lgcurt r"></div>' + CROWN.replace('lgcrown', 'lgcrown rc'),
     hitman: () => '<div class="lgnum hm">45</div>',
     boss: () => '<div class="lgnum boss">BOSS</div>',
+    universe: () => '<div class="lgnum uni">333</div>',
+    alien: () => '<div class="lgnum al">360</div>',
     thala: () => '<div class="lgtamil">தல</div>',
     king: () => '<div class="lgnum">18</div>' + CROWN.replace('lgcrown', 'lgcrown kc') + '<div class="lgpillar"></div>',
     panch: () => '<div class="lgplate"><i></i><i></i><b>Sarpanch<br>Sahab</b><u><s></s><s></s><s></s></u></div>',
@@ -329,7 +369,7 @@
     const root = fx.querySelector('.lgx'), cv = document.getElementById('lgc'), W = innerWidth, H = innerHeight, dpr = Math.min(1, Math.sqrt(1100000 / (innerWidth * innerHeight)));   // about a million pixels is plenty for soft effects
     cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext('2d'); g.scale(dpr, dpr);
     const fcv = document.getElementById('lgf'); fcv.width = W * dpr; fcv.height = H * dpr; const gf = fcv.getContext('2d'); gf.scale(dpr, dpr);
-    const S = { p: [], rings: [], done: {}, flash: 0, shake: 0, cx: W / 2, cy: H / 2, lite: window.__lgLite != null ? window.__lgLite : ((navigator.hardwareConcurrency || 8) <= 4 ? 1 : 0) }, atm = ATM[L.theme];
+    const S = { p: [], rings: [], done: {}, flash: 0, shake: 0, cx: W / 2, cy: H / 2, lite: window.__lgLite != null ? window.__lgLite : 1 }, atm = ATM[L.theme];
     const hit = (f, s) => { S.flash = Math.max(S.flash, f); S.shake = Math.max(S.shake, s); };
     const ac = AC(); if (ac && SND[L.theme]) { try { SND[L.theme](ac, ac.currentTime + 0.05); } catch { /* sound is optional */ } }
     const T0 = performance.now(), draw = DRAW[L.theme];

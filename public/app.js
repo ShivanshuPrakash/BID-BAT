@@ -290,6 +290,7 @@ function lobbyHTML(host) {
         <label class="f">Quick sell button<select id="s_qs"><option value="1" ${+val('s_qs', s.quick_sell === false ? 0 : 1) ? 'selected' : ''}>On: teams can sell a player back for half</option><option value="0" ${!+val('s_qs', s.quick_sell === false ? 0 : 1) ? 'selected' : ''}>Off</option></select></label>
         <label class="f">Joining after the auction starts<select id="s_lj"><option value="1" ${+val('s_lj', s.late_join === false ? 0 : 1) ? 'selected' : ''}>I will decide each time</option><option value="0" ${!+val('s_lj', s.late_join === false ? 0 : 1) ? 'selected' : ''}>Not allowed</option></select></label></div>
       <div class="row" style="margin-top:12px"><label class="f">Computer teams<select id="s_bots">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${+val('s_bots', s.bots || 0) === n ? 'selected' : ''}>${n ? n + ' computer team' + (n > 1 ? 's' : '') + ' (random funny names)' : 'None: only real players'}</option>`).join('')}</select></label>
+        <label class="f">Trade with computer teams<select id="s_bt"><option value="1" ${val('s_bt', s.bot_trades === false ? 0 : 1) == 1 ? 'selected' : ''}>Allowed</option><option value="0" ${val('s_bt', s.bot_trades === false ? 0 : 1) == 0 ? 'selected' : ''}>Not allowed</option></select></label>
         <label class="f">Player selection timer<select id="s_sw">${[[0, 'No timer: wait for everyone'], [60, '1 minute'], [120, '2 minutes'], [180, '3 minutes'], [300, '5 minutes'], [600, '10 minutes']].map(([v, l]) => `<option value="${v}" ${+val('s_sw', s.selection_window) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
       <div class="row" style="margin-top:12px"><label class="f">Auction order<select id="s_mix"><option value="0" ${!+val('s_mix', s.mix ? 1 : 0) ? 'selected' : ''}>Pool by pool (I choose the order)</option><option value="1" ${+val('s_mix', s.mix ? 1 : 0) ? 'selected' : ''}>Mix (all players jumbled, a surprise)</option></select></label></div>
       <div class="row" style="margin-top:12px;${+val('s_mix', s.mix ? 1 : 0) ? 'opacity:.4;pointer-events:none' : ''}">${po(0)}${po(1)}${po(2)}${po(3)}</div>
@@ -593,16 +594,29 @@ function lineupShift(pid, d) {
   [L.xi[i], L.xi[j]] = [L.xi[j], L.xi[i]]; lastMoved = pid; render(); setTimeout(() => { lastMoved = null; }, 600);
 }
 function suggestXI(t) {
-  const sq = t.squad.slice().sort((a, b) => b.price - a.price), pick = [], has = (p) => pick.includes(p);
-  const add = (p) => { if (p && !has(p) && pick.length < 11 && !(p.overseas && pick.filter((x) => x.overseas).length >= 4)) pick.push(p); };
-  const take = (n, f) => sq.filter((p) => !has(p) && f(p)).slice(0, n).forEach(add);
-  take(1, (p) => p.wicketkeeper);
-  take(3, (p) => p.type === 'Batsman'); take(3, (p) => p.type === 'All-rounder'); take(2, (p) => p.type === 'Bowler'); take(2, (p) => p.type === 'Spinner');
-  sq.forEach((p) => { if (pick.length < 11) add(p); });
-  const rest = sq.filter((p) => !has(p)), osIn = pick.filter((p) => p.overseas).length;
-  const imp = rest.find((p) => !p.overseas || osIn <= 3) || null, keepers = pick.filter((p) => p.wicketkeeper);
-  const bowlImp = rest.find((p) => (p.type === 'Bowler' || p.type === 'Spinner') && (!p.overseas || osIn <= 3)) || imp, batImp = rest.find((p) => (p.type === 'Bowler' || p.type === 'Spinner' || p.type === 'All-rounder') && (!p.overseas || osIn <= 3)) || imp;
-  lineup = { xi: pad11(pick.map((p) => p.id)), imp: batImp ? batImp.id : null, imp2: rest.find((p) => p.type === 'Batsman' && (!p.overseas || osIn <= 3)) ? rest.find((p) => p.type === 'Batsman' && (!p.overseas || osIn <= 3)).id : (bowlImp ? bowlImp.id : null), cap: (pick.slice().sort((a, b) => b.price - a.price)[0] || {}).id || null, wk: keepers.length ? keepers.sort((a, b) => b.price - a.price)[0].id : null };
+  // A balanced XI: 5 batters (one a keeper), 2 or 3 all-rounders, 4 bowlers with a spinner if the squad has one; best rated first, at most 4 overseas.
+  // Then the batting order follows how each player really bats: openers first, finishers late, bowlers last.
+  const rt = (p) => (p.rt != null ? p.rt : 40 + Math.min(20, p.price / 150)), sq = t.squad.slice().sort((a, b) => rt(b) - rt(a) || b.price - a.price);
+  const kind = (p) => (p.type === 'All-rounder' ? 'ar' : p.type === 'Spinner' ? 'spin' : p.type === 'Bowler' ? 'pace' : 'bat');
+  const pick = [], has = (p) => pick.includes(p), os = () => pick.filter((x) => x.overseas).length;
+  const add = (p) => { if (p && !has(p) && pick.length < 11 && !(p.overseas && os() >= 4)) { pick.push(p); return true; } return false; };
+  const take = (n, f) => { let c = 0; for (const p of sq) { if (c >= n || pick.length >= 11) break; if (!has(p) && f(p) && add(p)) c++; } };
+  const nAR = sq.filter((p) => kind(p) === 'ar').length >= 3 && sq.filter((p) => kind(p) === 'pace' || kind(p) === 'spin').length >= 4 ? 3 : 2;
+  take(1, (p) => p.wicketkeeper && kind(p) === 'bat');                       // the keeper
+  take(1, (p) => p.wicketkeeper);                                            // (or a keeper who is an all-rounder)
+  take(5 - pick.filter((p) => kind(p) === 'bat').length, (p) => kind(p) === 'bat');
+  take(nAR, (p) => kind(p) === 'ar');
+  take(1, (p) => kind(p) === 'spin');
+  take(4 - pick.filter((p) => kind(p) === 'pace' || kind(p) === 'spin').length, (p) => kind(p) === 'pace' || kind(p) === 'spin');
+  take(11, () => true);                                                      // anything left: the best remaining players
+  // batting order
+  const key = (p) => { const k = kind(p), base = p.pos != null ? p.pos : (k === 'bat' ? (p.wicketkeeper ? 4.5 : 3.5) : k === 'ar' ? 6.5 : k === 'spin' ? 9.5 : 10.5);
+    return k === 'bat' ? Math.min(base, 7.5) : k === 'ar' ? Math.max(4.5, Math.min(base, 8)) : Math.max(8.5, base); };
+  const order = pick.slice().sort((a, b) => key(a) - key(b) || rt(b) - rt(a));
+  const rest = sq.filter((p) => !has(p)), osIn = os(), okOs = (p) => !p.overseas || osIn <= 3;
+  const impBat = rest.find((p) => kind(p) === 'bat' && okOs(p)) || rest.find(okOs) || null, impBowl = rest.find((p) => (kind(p) === 'pace' || kind(p) === 'spin') && okOs(p)) || rest.find((p) => kind(p) === 'ar' && okOs(p)) || impBat;
+  const keepers = pick.filter((p) => p.wicketkeeper).sort((a, b) => rt(b) - rt(a));
+  lineup = { xi: pad11(order.map((p) => p.id)), imp: impBowl ? impBowl.id : null, imp2: impBat ? impBat.id : null, cap: (pick.slice().sort((a, b) => rt(b) - rt(a) || b.price - a.price)[0] || {}).id || null, wk: keepers.length ? keepers[0].id : null };
 }
 
 function tradeHTML() {
@@ -879,17 +893,24 @@ function thud(sold) {
   } catch {}
 }
 
+const SOLD_PIC = { 'Suresh Raina': '/epic/suresh-raina.jpg' };
 function fireHammer(r) {
-  // one light stamp for every sale: text only, no canvas, no particles
-  const SOLD_PIC = { 'Suresh Raina': '/epic/suresh-raina.jpg' };
-  const sold = r.status === 'SOLD', t = sold ? T(r.team_id) : null, col = t ? accentOf(t.color) : '#9aa0b4', fx = $('#fx'), king = sold && r.player.name === 'Virat Kohli', alien = sold && r.player.name === 'AB de Villiers', boss = sold && r.player.name === 'Chris Gayle';
-  clearTimeout(fireHammer.b); clearTimeout(fireHammer.c);
+  const sold = r.status === 'SOLD', t = sold ? T(r.team_id) : null, col = t ? accentOf(t.color) : '#9aa0b4', fx = $('#fx');
+  clearTimeout(fireHammer.a); clearTimeout(fireHammer.b); clearTimeout(fireHammer.c); clearTimeout(fireHammer.d);
+  // elite players get their own sold animation (public/legends.js); it slims itself down on slow computers
+  const L = sold && window.LEGENDS && window.LEGENDS[r.player.name];
+  if (L && window.fireLegend && !document.hidden) { try { window.fireLegend(r, t, L); return; } catch (e) { console.warn('legend animation failed', e); } }
   fx.className = sold ? '' : 'unsold';
-  fx.innerHTML = `<div class="fx-stage" style="--fc:${col}"><div class="fx-stamp">${sold && SOLD_PIC[r.player.name] ? `<img class="fx-pic" src="${SOLD_PIC[r.player.name]}" alt="">` : ''}<div class="w">${sold ? (king ? 'Sold! The King' : alien ? 'Sold! The Alien' : boss ? 'Sold! Universe Boss' : 'Sold') : 'Unsold'}</div><div class="n">${esc(r.player.name)}</div>
+  const parts = [...Array(12)].map((_, i) => { const a = (i / 12) * Math.PI * 2, d = 90 + (i % 3) * 40; return `<i class="fx-p" style="--dx:${Math.round(Math.cos(a) * d)}px;--dy:${Math.round(Math.sin(a) * d - 40)}px;--rot:${i * 47}deg;background:${i % 2 ? col : '#fff'};animation-delay:.77s"></i>`; }).join('');
+  fx.innerHTML = `<div class="fx-stage" style="--fc:${col}"><div class="fx-g"><svg viewBox="0 0 480 260" aria-hidden="true"><rect x="96" y="236" width="150" height="20" rx="5" fill="#3a2a1c"/><rect x="96" y="232" width="150" height="8" rx="4" fill="#6b4a2c"/>
+      <g class="fx-hammer"><rect x="180" y="208" width="150" height="14" rx="6" fill="#8a5a32"/><rect x="150" y="190" width="44" height="46" rx="7" fill="#c9a06a"/><rect x="150" y="190" width="44" height="10" rx="5" fill="#e6c692"/></g></svg>
+      <i class="fx-ring" id="fxring"></i>${parts}</div>
+    <div class="fx-stamp"><div class="w">${sold ? 'Sold' : 'Unsold'}</div>${sold && SOLD_PIC[r.player.name] ? `<img class="fx-pic" src="${SOLD_PIC[r.player.name]}" alt="">` : ''}<div class="n">${esc(r.player.name)}</div>
     ${sold && t ? `<div class="p">${badge(t, 'sm')}<span>${esc(r.team)} for ${money(r.price)}</span></div>` : ''}</div></div>`;
-  fx.classList.add('on'); thud(sold);
-  fireHammer.b = setTimeout(() => fx.classList.add('out'), 2300);
-  fireHammer.c = setTimeout(() => { fx.className = ''; fx.innerHTML = ''; }, 2700);
+  fx.classList.add('on');
+  fireHammer.a = setTimeout(() => { const g = fx.querySelector('.fx-g'), rg = document.getElementById('fxring'); if (g) g.classList.add('shake'); if (rg) rg.classList.add('go'); thud(sold); }, 770);
+  fireHammer.b = setTimeout(() => fx.classList.add('out'), 2900);
+  fireHammer.c = setTimeout(() => { fx.className = ''; fx.innerHTML = ''; }, 3300);
 }
 
 function copyText(txt) {
@@ -1236,7 +1257,7 @@ const toggle = (set, id) => (set.has(id) ? set.delete(id) : set.add(id));
 function readSettings() {
   return { purse: Math.round(parseFloat(el$('s_purse').value) * 100), base_price: Math.round(parseFloat(el$('s_base').value) * 100), bid_timer: +el$('s_timer').value,
     increments: el$('s_inc').value.split(',').map((x) => +x.trim()).filter((x) => x > 0), squad_size: +el$('s_sq').value, selection_window: +el$('s_sw').value, max_overseas: +el$('s_os').value,
-    bots: +el$('s_bots').value, quick_sell: el$('s_qs').value === '1', late_join: el$('s_lj').value === '1', mix: el$('s_mix').value === '1', pool_order: [0, 1, 2, 3].map((i) => el$('p' + i).value), state: el$('s_st').value, ground: el$('s_g').value, conditions: el$('s_cond').value };
+    bots: +el$('s_bots').value, bot_trades: el$('s_bt').value === '1', quick_sell: el$('s_qs').value === '1', late_join: el$('s_lj').value === '1', mix: el$('s_mix').value === '1', pool_order: [0, 1, 2, 3].map((i) => el$('p' + i).value), state: el$('s_st').value, ground: el$('s_g').value, conditions: el$('s_cond').value };
 }
 
 document.addEventListener('click', (e) => {
@@ -1297,7 +1318,7 @@ document.addEventListener('click', (e) => {
       saveSelectionSoon(); cache.stage = null; return render();
     }
     case 'wishx': return hideWishFx();
-    case 'backlobby': selDraft = null; wishDraft = null; cache.stage = null; return send({ action: 'back_to_lobby' });
+    case 'backlobby': if (selDraft && !S.arena) send({ action: 'select_players', ids: [...selDraft], wish: [...(wishDraft || [])] }); selDraft = null; wishDraft = null; cache.stage = null; return send({ action: 'back_to_lobby' });
     case 'openarena': { selDraft && send({ action: 'select_players', ids: [...selDraft], wish: [...wishDraft] }); return setTimeout(() => send({ action: 'open_arena' }), 200); }
     case 'backpick': selDraft = null; wishDraft = null; cache.stage = null; return send({ action: 'back_to_picking' });
     case 'ready': if (+el.dataset.on && selDraft) send({ action: 'select_players', ids: [...selDraft], wish: [...wishDraft] }); return send({ action: 'ready', on: !!+el.dataset.on });

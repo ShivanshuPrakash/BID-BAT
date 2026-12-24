@@ -171,7 +171,7 @@ input[type=color]{width:48px;height:42px;border:1px solid var(--line2);backgroun
 #fx.out{animation:fxout .35s ease-in forwards}
 @keyframes fxin{from{opacity:0}}@keyframes fxout{to{opacity:0}}
 .fx-stage{display:flex;flex-direction:column;align-items:center;width:min(560px,92vw)}
-.fx-stamp{text-align:center;opacity:0;animation:slam .5s cubic-bezier(.2,1.5,.4,1) .78s forwards}
+.fx-stamp{margin-top:36px;text-align:center;opacity:0;animation:slam .5s cubic-bezier(.2,1.5,.4,1) .78s forwards}
 .fx-stamp .w{font:900 clamp(84px,17vw,150px)/.85 var(--disp);text-transform:uppercase;color:var(--fc);letter-spacing:.02em;text-shadow:0 0 60px color-mix(in srgb,var(--fc) 45%,transparent)}
 .fx-pic{display:block;margin:0 auto 10px;height:min(34vh,300px);width:auto;border-radius:12px;box-shadow:0 0 0 3px var(--fc)}
 .fx-stamp .n{font:800 clamp(24px,4.4vw,38px)/1.1 var(--disp);text-transform:uppercase;margin-top:12px}
@@ -937,17 +937,37 @@ body{background-attachment:scroll!important}
 .jp{display:flex;gap:6px;margin-top:4px}.jp input{flex:1;min-width:0}
 #replov{position:fixed;inset:0;z-index:95;background:rgba(8,10,15,.88);display:none;align-items:center;justify-content:center;padding:16px}#replov.on{display:flex}
 
-/* ABD's fog: five soft gradient patches, tinted by the team holding the bid. No blur filter, no canvas. */
-#abdfog{--fg:#6ff0b8;position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden}
-#abdfog i{position:absolute;width:70vmax;height:46vmax;border-radius:50%;opacity:.22;background:radial-gradient(closest-side,var(--fg),transparent);transition:background .8s;animation:fogd 14s ease-in-out infinite alternate;will-change:transform}
+/* ABD's fog: up to eight soft gradient patches, each its own colour. No blur filter, no canvas. */
+#abdfog{--fo:.14;position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+#abdfog i{position:absolute;width:70vmax;height:46vmax;border-radius:50%;opacity:var(--fo);background:radial-gradient(closest-side,var(--fg,#3dffb0),transparent);animation:fogd 14s ease-in-out infinite alternate;will-change:transform;transition:opacity 1s}
 #abdfog i:nth-child(1){left:-20vmax;bottom:-18vmax}
 #abdfog i:nth-child(2){right:-22vmax;bottom:-14vmax;animation-duration:17s;animation-delay:-5s}
-#abdfog i:nth-child(3){left:15vw;top:-24vmax;animation-duration:19s;animation-delay:-9s;opacity:.15}
-#abdfog i:nth-child(4){right:-10vmax;top:10vh;animation-duration:16s;animation-delay:-3s;opacity:.14}
-#abdfog i:nth-child(5){left:-12vmax;top:30vh;animation-duration:21s;animation-delay:-11s;opacity:.12}
+#abdfog i:nth-child(3){left:15vw;top:-24vmax;animation-duration:19s;animation-delay:-9s}
+#abdfog i:nth-child(4){right:-10vmax;top:10vh;animation-duration:16s;animation-delay:-3s}
+#abdfog i:nth-child(5){left:-12vmax;top:30vh;animation-duration:21s;animation-delay:-11s}
+#abdfog i:nth-child(6){left:30vw;bottom:-26vmax;animation-duration:15s;animation-delay:-7s}
+#abdfog i:nth-child(7){right:20vw;top:-20vmax;animation-duration:18s;animation-delay:-2s}
+#abdfog i:nth-child(8){left:40vw;top:35vh;animation-duration:20s;animation-delay:-13s}
 @keyframes fogd{from{transform:translate3d(-6vw,2vh,0) scale(1)}to{transform:translate3d(8vw,-6vh,0) scale(1.18)}}
 @media(prefers-reduced-motion:reduce){#abdfog{display:none}}
 
 .selhud{position:sticky;top:0;z-index:20;padding:10px 14px;background:#0f1b30;color:#fff;border-bottom:2px solid #f5c542}
 .selhud div{display:flex;flex-wrap:wrap;gap:4px 18px}.selhud b{font-variant-numeric:tabular-nums}.selhud .short{color:#ffb4a8}
 body.abd .kbanner{-webkit-text-stroke:1px rgba(110,255,200,.8)}
+
+.lg-universe .lgbg{background:radial-gradient(80% 70% at 50% 75%,#5a0f06,#0a0201 80%)}
+.lg-universe .lgph{border-color:#ff5a2a}
+.lg-alien .lgbg{background:radial-gradient(80% 70% at 50% 60%,#0b3a33,#02080a 80%)}
+.lg-alien .lgph{border-color:#3dffb0}
+.lgnum.uni{font-size:min(60vh,60vw);-webkit-text-stroke:4px #ff5a2a;animation:lgnum 2.6s ease-out 1.4s forwards}
+.lgnum.al{font-size:min(60vh,60vw);-webkit-text-stroke:4px #3dffb0;animation:lgnum 2.6s ease-out 2s forwards}
+.lg-alien .lgph,.lg-universe .lgph{z-index:1}
+.lgnum.al,.lgnum.uni{z-index:0;font-size:min(46vh,40vw)}
+
+/* Kohli: rain (one tiled layer sliding down) and a few falling rupee signs, stronger with the price */
+#krain{position:fixed;left:-10vw;top:-100vh;width:120vw;height:200vh;z-index:4;pointer-events:none;opacity:.2;background:repeating-linear-gradient(105deg,transparent 0 22px,rgba(190,215,255,.55) 22px 23px,transparent 23px 47px);animation:krain 1s linear infinite;will-change:transform}
+@keyframes krain{to{transform:translate3d(-6vw,100vh,0)}}
+#kcash{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden}
+#kcash i{position:absolute;top:-8vh;left:var(--x);font:900 clamp(22px,3.4vw,38px)/1 var(--disp);font-style:normal;color:#7dffa0;text-shadow:0 0 10px rgba(80,255,140,.7);opacity:0;animation:kcash var(--d) linear var(--w) infinite;will-change:transform}
+@keyframes kcash{0%{opacity:0;transform:translate3d(0,0,0) rotate(var(--r))}10%{opacity:.9}90%{opacity:.8}100%{opacity:0;transform:translate3d(6vw,112vh,0) rotate(calc(var(--r) + 300deg))}}
+@media(prefers-reduced-motion:reduce){#krain,#kcash{display:none}}

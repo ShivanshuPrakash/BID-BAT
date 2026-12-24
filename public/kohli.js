@@ -18,15 +18,29 @@
     document.body.appendChild(el);
     introT = setTimeout(end, 2800); el.addEventListener('click', end, { once: true });
   }
-  // ABD only: a few drifting fog patches tinted with the colour of the team that is winning the bid (plain gradients, opacity/transform only)
-  let fogEl = null;
-  function fog(on_) {
-    if (!on_ || reduced()) { if (fogEl) { fogEl.remove(); fogEl = null; } return; }
-    if (fogEl) return;
-    fogEl = document.createElement('div'); fogEl.id = 'abdfog';
-    fogEl.innerHTML = '<i></i><i></i><i></i><i></i><i></i>'; document.body.appendChild(fogEl);
+  // ---- effects that grow with the price (all plain CSS animations on a handful of elements: no canvas, no filters) ----
+  // ABD: drifting fog patches in different colours; more patches, stronger and more colourful at each 10 Cr
+  const FOG = ['#3dffb0', '#7a5cff', '#ff3dcb', '#ffd23d', '#3dd8ff', '#ff6a3d', '#b6ff3d', '#ff3d5a'], FOGN = [3, 4, 6, 7, 8], FOGO = [0.14, 0.17, 0.2, 0.24, 0.27];
+  let fogEl = null, holderCol = '#3dffb0';
+  function fog(t) {
+    if (t < 0 || reduced()) { if (fogEl) { fogEl.remove(); fogEl = null; } return; }
+    if (!fogEl) { fogEl = document.createElement('div'); fogEl.id = 'abdfog'; fogEl.innerHTML = '<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>'; document.body.appendChild(fogEl); }
+    const ps = fogEl.children;
+    for (let i = 0; i < ps.length; i++) { ps[i].style.display = i < FOGN[t] ? '' : 'none'; ps[i].style.setProperty('--fg', i < 2 ? holderCol : FOG[(i + t) % FOG.length]); }   // the first two follow the team holding the bid
+    fogEl.style.setProperty('--fo', FOGO[t]);
   }
-  function holder(col) { if (fogEl && col) fogEl.style.setProperty('--fg', col); }
+  function holder(col) { if (col && col !== holderCol) { holderCol = col; if (fogEl && on && cur && cur.cls === 'abd') fog(Math.max(0, tier)); } }
+  // Kohli: rain and falling money, from 10 Cr up
+  let rainEl = null, cashEl = null;
+  const CASH = [0, 4, 7, 10, 14], RAIN = [0, 0.22, 0.34, 0.46, 0.6];
+  function storm(t) {
+    if (t <= 0 || reduced()) { if (rainEl) { rainEl.remove(); rainEl = null; } if (cashEl) { cashEl.remove(); cashEl = null; } return; }
+    if (!rainEl) { rainEl = document.createElement('div'); rainEl.id = 'krain'; document.body.appendChild(rainEl); }
+    rainEl.style.opacity = RAIN[t]; rainEl.style.animationDuration = (1.1 - t * 0.15).toFixed(2) + 's';
+    if (!cashEl) { cashEl = document.createElement('div'); cashEl.id = 'kcash'; document.body.appendChild(cashEl); }
+    const n = CASH[t]; while (cashEl.children.length < n) { const c = document.createElement('i'); c.textContent = '₹'; c.style.setProperty('--x', Math.round(Math.random() * 96) + 'vw'); c.style.setProperty('--d', (2.4 + Math.random() * 2).toFixed(1) + 's'); c.style.setProperty('--w', (Math.random() * 3).toFixed(1) + 's'); c.style.setProperty('--r', Math.round(Math.random() * 360) + 'deg'); cashEl.appendChild(c); }
+  }
+  function effects(t) { if (!cur) return; if (cur.cls === 'abd') fog(t); else if (cur.cls === 'kohli') storm(t); }
   function end() { clearTimeout(introT); if (introEl) { introEl.remove(); introEl = null; } }
   function banner(text) {
     if (!text || reduced()) return;
@@ -34,14 +48,14 @@
   }
   function level(bid) {
     if (!on) return; const t = tierOf(bid || 0); if (t === tier) return;
-    const up = t > tier && tier >= 0; tier = t; body.dataset.kt = t; if (up) banner(cur.words[t]);
+    const up = t > tier && tier >= 0; tier = t; body.dataset.kt = t; effects(t); if (up) banner(cur.words[t]);
   }
   window.kohli = {
     set(who) {
       const sp = who ? SPECIALS[who] : null, flag = !!sp;
       if (flag === on && (!flag || sp === cur)) return;
-      if (on) { body.classList.remove(cur.cls); fog(false); end(); tier = -1; delete body.dataset.kt; document.querySelectorAll('.kbanner').forEach((n) => n.remove()); on = false; }
-      if (flag) { cur = sp; on = true; body.classList.add(cur.cls); fog(cur.cls === 'abd'); tier = 0; body.dataset.kt = 0; intro(); }
+      if (on) { body.classList.remove(cur.cls); fog(-1); storm(0); end(); tier = -1; delete body.dataset.kt; document.querySelectorAll('.kbanner').forEach((n) => n.remove()); on = false; }
+      if (flag) { cur = sp; on = true; body.classList.add(cur.cls); tier = 0; effects(0); body.dataset.kt = 0; intro(); }
     },
     level, bid: level, holder,
     get on() { return on; },
