@@ -14,7 +14,7 @@ for f in glob.glob(os.path.join(SRC, '*.json')):
 # played in 2022-26 but their name could not be matched automatically
 EXTRA = {'Wanindu Hasaranga', 'Kulwant Khejrolia', 'Ashok Sharma', 'Upendra Yadav', 'Digvesh Singh'}
 # the only old players kept on purpose (specials the host asked for)
-KEEP = {'AB de Villiers', 'Chris Gayle', 'Suresh Raina'}
+KEEP = {'AB de Villiers', 'Chris Gayle', 'Suresh Raina', 'Ben Stokes', 'Dwayne Bravo', 'Shane Watson', 'Lasith Malinga', 'Kieron Pollard', 'Jason Holder'}
 ids = sorted(p['id'] for p in P if (not p.get('legacy') and M.get(str(p['id'])) in xi) or p['name'] in EXTRA or p['name'] in KEEP)
 json.dump(ids, open(os.path.join(ROOT, 'data', 'recent_ids.json'), 'w'))
 print(len(ids), 'players')

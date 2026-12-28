@@ -4423,5 +4423,77 @@
   "team": "RCB",
   "season": 2020,
   "legacy": true
+ },
+ {
+  "id": 2001,
+  "name": "Ben Stokes",
+  "type": "All-rounder",
+  "overseas": true,
+  "wicketkeeper": false,
+  "bat": "L",
+  "bowl": "RFM",
+  "team": "CSK",
+  "season": 2023,
+  "legacy": true
+ },
+ {
+  "id": 2002,
+  "name": "Dwayne Bravo",
+  "type": "All-rounder",
+  "overseas": true,
+  "wicketkeeper": false,
+  "bat": "R",
+  "bowl": "RM",
+  "team": "CSK",
+  "season": 2022,
+  "legacy": true
+ },
+ {
+  "id": 2003,
+  "name": "Shane Watson",
+  "type": "All-rounder",
+  "overseas": true,
+  "wicketkeeper": false,
+  "bat": "R",
+  "bowl": "RFM",
+  "team": "CSK",
+  "season": 2020,
+  "legacy": true
+ },
+ {
+  "id": 2004,
+  "name": "Lasith Malinga",
+  "type": "Bowler",
+  "overseas": true,
+  "wicketkeeper": false,
+  "bat": "R",
+  "bowl": "RF",
+  "team": "MI",
+  "season": 2019,
+  "legacy": true
+ },
+ {
+  "id": 2005,
+  "name": "Kieron Pollard",
+  "type": "All-rounder",
+  "overseas": true,
+  "wicketkeeper": false,
+  "bat": "R",
+  "bowl": "RM",
+  "team": "MI",
+  "season": 2022,
+  "legacy": true
+ },
+ {
+  "id": 2006,
+  "name": "Jason Holder",
+  "type": "All-rounder",
+  "overseas": true,
+  "wicketkeeper": false,
+  "bat": "R",
+  "bowl": "RFM",
+  "team": "GT",
+  "season": 2026,
+  "legacy": true
  }
 ]

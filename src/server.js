@@ -5,6 +5,7 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 const { Room, GameError, FRANCHISES } = require('./engine');
 const accounts = require('./accounts');
+const traffic = require('./traffic');
 
 const PORT = process.env.PORT || 8000;
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -19,7 +20,14 @@ const socks = new Map();   // code -> Map(pid -> ws)
 const waiting = new Map(); // `${code}:${requestId}` -> { ws, enter } : friends waiting for the host to let them into a running auction
 
 const server = http.createServer((req, res) => {
-  let url = decodeURIComponent((req.url || '/').split('?')[0]);
+  let url;
+  try { url = decodeURIComponent((req.url || '/').split('?')[0]); } catch { res.writeHead(400); return res.end('Bad request'); }
+  if (url.includes('\0')) { res.writeHead(400); return res.end('Bad request'); }
+  let sent = 0; const end = res.end.bind(res);
+  res.end = (body, ...a) => { if (body && req.method !== 'HEAD') sent = Buffer.byteLength(body); return end(body, ...a); };
+  res.on('finish', () => traffic.http(url, res.statusCode, sent));
+  if (url === '/admin/stats') return traffic.statsPage(req, res);
+  if (!traffic.allow('h' + traffic.clientIp(req), 1500, 60000)) { res.writeHead(429, { 'Retry-After': '60' }); return res.end('Too many requests'); }
   if (accounts.handleApi(req, res, url)) return;
   if (url === '/api/meta') {
     // team logos: drop public/logos/<CODE>.png (or svg/jpg/webp), e.g. CSK.png; picked up on the next page load
@@ -32,21 +40,21 @@ const server = http.createServer((req, res) => {
   if (url === '/') url = '/index.html';
   const file = path.normalize(path.join(PUBLIC, url));
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
-  fs.readFile(file, (err, buf) => {
-    if (err) { res.writeHead(404); return res.end('Not found'); }
-    if (file.endsWith('app.js')) buf = Buffer.from(buf.toString('utf8').replace('__BUILD__', BUILD));
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|css|json)$/.test(file) ? 'no-store' : /\.(jpe?g|png|webp)$/.test(file) ? 'public, max-age=600' : 'public, max-age=30' });
-    res.end(buf);
-  });
+  if (url === '/index.html') traffic.visit(req);
+  traffic.serve(req, res, file, MIME[path.extname(file)] || 'application/octet-stream', file.endsWith('app.js') ? (b) => Buffer.from(b.toString('utf8').replace('__BUILD__', BUILD)) : null);
 });
 
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024,
+  perMessageDeflate: { threshold: 100, serverMaxWindowBits: 13, zlibDeflateOptions: { level: 6, memLevel: 7 }, concurrencyLimit: 10 } });
 
-function send(ws, obj) { if (ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+function raw(ws, text) { if (ws.readyState !== 1) return; const d = traffic.day(); d.wsSent++; d.wsPayloadBytes += Buffer.byteLength(text); ws.send(text); }
+function send(ws, obj) { raw(ws, JSON.stringify(obj)); }
 const bidAt = new Map();   // last bid time per team, to stop button spam
 function broadcastNow(room) {
   const t = now(); room._bcAt = Date.now();
-  for (const [pid, ws] of socks.get(room.code) || []) send(ws, { type: 'state', build: BUILD, state: room.view(pid, t) });
+  for (const [pid, ws] of socks.get(room.code) || []) {
+    const msg = traffic.stateMessage(ws, BUILD, room.view(pid, t)); if (msg) raw(ws, msg);
+  }
 }
 function broadcast(room) {                  // many bids in a burst become one update, so nobody's screen is flooded
   const wait = 60 - (Date.now() - (room._bcAt || 0));
@@ -126,7 +134,9 @@ async function handleAsync(room, pid, m, ws) {
 }
 const ASYNC_ACTIONS = new Set(['load_palette', 'save_palette']);
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  const ip = traffic.clientIp(req); traffic.day().wsConnections++;
+  let tokens = 80, last = Date.now();
   let room = null, pid = null, waitKey = null;
   const enter = (r, team) => {
     room = r; pid = team.pid; waitKey = null;
@@ -136,14 +146,19 @@ wss.on('connection', (ws) => {
     send(ws, { type: 'joined', code: room.code, pid, token: team.token });
     broadcast(room);
   };
-  ws.on('message', (raw) => {
+  ws.on('message', (data) => {
+    const at = Date.now(); tokens = Math.min(80, tokens + (at - last) / 50); last = at;   // about 20 messages a second
+    traffic.day().wsReceived++;
+    if (tokens < 1) { traffic.day().blocked++; return; }
+    tokens--;
     let m;
-    try { m = JSON.parse(raw); } catch { return send(ws, { type: 'error', message: 'Bad request' }); }
+    try { m = JSON.parse(data); } catch { return send(ws, { type: 'error', message: 'Bad request' }); }
     try {
       if (m.action === 'auth') { ws.token = String(m.token || ''); return; }
       if (waitKey) return;               // waiting for the host to answer
       if (!room) {                       // first message: create / join / rejoin
         if (m.action === 'create') {
+          if (!traffic.allow('c' + ip, 30, 3600000)) throw new GameError('Too many rooms created. Try again later.');
           room = new Room(m.name, m.team_name, m.settings || {}, m.color, m.badge); rooms.set(room.code, room); pid = room.hostId;
         } else if (m.action === 'join') {
           const target = rooms.get(String(m.code || '').toUpperCase()); if (!target) throw new GameError('Room not found');
@@ -181,11 +196,14 @@ wss.on('connection', (ws) => {
   });
   ws.isAlive = true; ws.on('pong', () => { ws.isAlive = true; });
   ws.on('close', () => {
+    traffic.countWire(ws);
     if (waitKey) { const [code, id] = waitKey.split(':'); waiting.delete(waitKey); const r = rooms.get(code); if (r) { r.cancelJoin(Number(id)); broadcast(r); } return; }
     if (!room || !pid) return;
     if (socks.get(room.code)?.get(pid) === ws) { socks.get(room.code).delete(pid); room.teams.get(pid).connected = false; broadcast(room); }
   });
 });
+
+setInterval(() => { for (const ws of wss.clients) traffic.countWire(ws); }, 10000).unref();
 
 // game clock: advances timers, pushes a fresh state while bidding so countdowns stay in sync
 let beat = 0;

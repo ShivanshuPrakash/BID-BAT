@@ -13614,5 +13614,89 @@
    "https://www.mykhel.com/cricket/players/joshua-little-ipl-p8464/",
    "https://en.wikipedia.org/wiki/Josh_Little"
   ]
+ },
+ "2001": {
+  "conf": "low",
+  "ratings": {
+   "opening": 72,
+   "middle_order": 80,
+   "finishing": 78,
+   "allrounder": 86,
+   "pace": 70,
+   "spin": null
+  },
+  "role": "All-rounder",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
+ },
+ "2002": {
+  "conf": "low",
+  "ratings": {
+   "opening": null,
+   "middle_order": 62,
+   "finishing": 70,
+   "allrounder": 82,
+   "pace": 82,
+   "spin": null
+  },
+  "role": "All-rounder",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
+ },
+ "2003": {
+  "conf": "low",
+  "ratings": {
+   "opening": 84,
+   "middle_order": 74,
+   "finishing": null,
+   "allrounder": 84,
+   "pace": 70,
+   "spin": null
+  },
+  "role": "All-rounder",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
+ },
+ "2004": {
+  "conf": "low",
+  "ratings": {
+   "opening": null,
+   "middle_order": null,
+   "finishing": null,
+   "allrounder": null,
+   "pace": 93,
+   "spin": null
+  },
+  "role": "Bowler",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
+ },
+ "2005": {
+  "conf": "low",
+  "ratings": {
+   "opening": null,
+   "middle_order": 76,
+   "finishing": 90,
+   "allrounder": 82,
+   "pace": 55,
+   "spin": null
+  },
+  "role": "All-rounder",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
+ },
+ "2006": {
+  "conf": "low",
+  "ratings": {
+   "opening": null,
+   "middle_order": 60,
+   "finishing": 70,
+   "allrounder": 80,
+   "pace": 78,
+   "spin": null
+  },
+  "role": "All-rounder",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
  }
 }

@@ -133,12 +133,19 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) back
 window.addEventListener('online', () => { if (S && !wasLeft) freshConnection(); });
 window.addEventListener('pageshow', (e) => { if (e.persisted) backInTab(); });
 function connect(first) {
+  let base = null;
   lastFirst = first; clearTimeout(retryT); wasLeft = false;
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   ws.onopen = () => { if (typeof acct !== 'undefined' && acct.token) send({ action: 'auth', token: acct.token }); send(first); };
   ws.onmessage = (e) => {
     clearTimeout(pongT);
     const m = JSON.parse(e.data);
+    if (m.type === 'state') base = m.state;
+    if (m.type === 'patch') {                     // only the changed parts arrive: merge them into the last full state
+      if (!base) return;
+      base = { ...base, ...m.state }; for (const k of m.drop) delete base[k];
+      m.type = 'state'; m.state = base;
+    }
     if (m.type === 'pong') return;
     if (m.type === 'error') { toast(m.message); if (first.action === 'rejoin' && !me) { store.set('ipl', null); lastFirst = null; paintEntry(); } }
     if (window.extraMsg) extraMsg(m);

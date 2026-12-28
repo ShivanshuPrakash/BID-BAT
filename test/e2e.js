@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { server } = require('../src/server');
 
 const open = (url) => new Promise((res) => { const ws = new WebSocket(url); ws.msgs = []; ws.waiters = [];
-  ws.on('message', (d) => { const m = JSON.parse(d); ws.msgs.push(m); ws.waiters = ws.waiters.filter((w) => !w(m)); }); ws.on('open', () => res(ws)); });
+  ws.on('message', (d) => { const m = JSON.parse(d); if (m.type === 'state') ws.base = m.state; if (m.type === 'patch') { ws.base = { ...ws.base, ...m.state }; for (const k of m.drop) delete ws.base[k]; m.type = 'state'; m.state = ws.base; } ws.msgs.push(m); ws.waiters = ws.waiters.filter((w) => !w(m)); }); ws.on('open', () => res(ws)); });
 const wait = (ws, pred, ms = 8000) => new Promise((res, rej) => { const hit = ws.msgs.slice().reverse().find(pred); if (hit) return res(hit);
   const t = setTimeout(() => rej(new Error('timeout')), ms); ws.waiters.push((m) => { if (pred(m)) { clearTimeout(t); res(m); return true; } return false; }); });
 const tx = (ws, o) => ws.send(JSON.stringify(o));
@@ -21,7 +21,7 @@ server.listen(0, async () => {
     const gj = await wait(g, (m) => m.type === 'joined');
     await wait(h, (m) => m.type === 'state' && m.state.teams.length === 2);
     tx(h, { action: 'start_selection' });
-    const sel = await wait(g, (m) => m.type === 'state' && m.state.phase === 'selection'); assert.equal(sel.state.players.length, 320);
+    const sel = await wait(g, (m) => m.type === 'state' && m.state.phase === 'selection'); assert.equal(sel.state.players.length, 326);
     const pool = sel.state.players.map((p) => p.id);
     tx(h, { action: 'select_players', ids: pool.slice(0, 20) }); tx(g, { action: 'select_players', ids: pool.slice(10, 30) });
     await wait(h, (m) => m.type === 'state' && m.state.total === 30);
