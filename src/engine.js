@@ -41,6 +41,7 @@ const cleanBadge = (b) => {
     text: String(b.text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) };
 };
 const MAX_RATING_STEP = 10;
+const MAX_TEAMS = 20;   // most players (teams) in one room, computer teams included
 
 const PLAYERS = new Map();
 for (const p of JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'players.json'), 'utf8'))) PLAYERS.set(p.id, p);
@@ -150,7 +151,7 @@ class Room {
     name = String(name ?? '').trim(); teamName = String(teamName ?? '').trim();
     if (!name || !teamName) fail('Your name and a team name are required');
     if (name.length > 30 || teamName.length > 30) fail('Names are limited to 30 characters');
-    if (this.teams.size >= 10) fail('Room is full (10 teams)');
+    if (this.teams.size >= MAX_TEAMS) fail(`Room is full (${MAX_TEAMS} teams)`);
     for (const t of this.teams.values()) if (t.teamName.toLowerCase() === teamName.toLowerCase()) fail('That team name is already taken');
     const f = FRANCHISES[teamName.toUpperCase()];
     const col = f ? f.c1 : (/^#[0-9a-fA-F]{6}$/.test(color || '') ? color : '#7c8cff');
@@ -201,7 +202,7 @@ class Room {
     t.wishlist = new Set(wish.filter((i) => t.selection.has(i)));
   }
   minPlayers() { return (this.active().length + this.botsToAdd()) * this.settings.squad_size; }
-  botsToAdd() { return this.phase === 'auction' || this.phase === 'finished' ? 0 : Math.max(0, Math.min(this.settings.bots, 10 - this.active().length)); }
+  botsToAdd() { return this.phase === 'auction' || this.phase === 'finished' ? 0 : Math.max(0, Math.min(this.settings.bots, MAX_TEAMS - this.active().length)); }
   timeUp(now) { return this.settings.selection_window > 0 && now >= this.selectionDeadline; }
   // host steps back from player selection to the waiting room (picks are cleared, teams and settings stay)
   backToLobby(pid) {
@@ -399,7 +400,7 @@ class Room {
     name = String(name ?? '').trim(); teamName = String(teamName ?? '').trim();
     if (!name || !teamName) fail('Your name and a team name are required');
     if (name.length > 30 || teamName.length > 30) fail('Names are limited to 30 characters');
-    if (this.active().length >= 10) fail('Room is full (10 teams)');
+    if (this.active().length >= MAX_TEAMS) fail(`Room is full (${MAX_TEAMS} teams)`);
     for (const t of this.teams.values()) if (t.teamName.toLowerCase() === teamName.toLowerCase()) fail('That team name is already taken');
     for (const r of this.joinReqs.values()) if (r.teamName.toLowerCase() === teamName.toLowerCase()) fail('Someone is already waiting with that team name');
     const r = { id: ++this.reqSeq, name, teamName, color, badge: cleanBadge(badge) };

@@ -58,7 +58,7 @@ function cleanPalette(p) {
   if (!p || typeof p !== 'object') fail('Bad palette');
   const name = String(p.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
   if (!name) fail('Give the palette a name');
-  const sizes = [...new Set((Array.isArray(p.sizes) ? p.sizes : []).map(Number))].filter((n) => Number.isInteger(n) && n >= 2 && n <= 10).sort((a, b) => a - b);
+  const sizes = [...new Set((Array.isArray(p.sizes) ? p.sizes : []).map(Number))].filter((n) => Number.isInteger(n) && n >= 2 && n <= 20).sort((a, b) => a - b);
   const ids = [...new Set((Array.isArray(p.ids) ? p.ids : []).map(Number))];
   if (ids.some((i) => !Number.isInteger(i) || i < 0)) fail('Bad player list');
   if (ids.length > 400) fail('Too many players in one palette');

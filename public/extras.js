@@ -48,7 +48,7 @@ function paletteList() {
 }
 function saveForm(loaded) {
   const n = activeTeams().length; if (!pal.sizes) pal.sizes = new Set([n]);
-  const sizes = [2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const sizes = Array.from({ length: 19 }, (_, i) => i + 2);   // 2 to 20
   return `<div class="pal-save"><label class="f">Palette name<input id="p_name" type="text" maxlength="40" placeholder="e.g. Friday gang" value="${esc(val('p_name', loaded ? loaded.name : ''))}" autocomplete="off"></label>
     <div class="f"><span class="lbl">Good for how many players in the room?</span><div class="chips">${sizes.map((s) => `<button type="button" class="chip ${pal.sizes.has(s) ? 'on' : ''}" data-act="p_size" data-n="${s}">${s}</button>`).join('')}</div></div>
     <div class="row">${loaded ? `<button class="btn pri fit" data-act="p_go" data-mode="update">Save changes to "${esc(loaded.name)}"</button>` : ''}<button class="btn ${loaded ? '' : 'pri'} fit" data-act="p_go" data-mode="new">Save as a new palette</button><button class="btn fit" data-act="p_cancel">Cancel</button></div></div>`;
