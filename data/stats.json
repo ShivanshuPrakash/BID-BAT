@@ -13698,5 +13698,159 @@
   "role": "All-rounder",
   "summary": "Rating is a hand estimate, not computed from match data.",
   "sources": []
+ },
+ "2007": {
+  "conf": "low",
+  "ratings": {
+   "opening": null,
+   "middle_order": null,
+   "finishing": null,
+   "allrounder": null,
+   "pace": null,
+   "spin": 88
+  },
+  "role": "Spinner",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
+ },
+ "2008": {
+  "conf": "low",
+  "ratings": {
+   "opening": null,
+   "middle_order": 70,
+   "finishing": 62,
+   "allrounder": 82,
+   "pace": null,
+   "spin": 80
+  },
+  "role": "All-rounder",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
+ },
+ "2009": {
+  "conf": "low",
+  "ratings": {
+   "opening": null,
+   "middle_order": 74,
+   "finishing": 85,
+   "allrounder": 76,
+   "pace": null,
+   "spin": 58
+  },
+  "role": "All-rounder",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
+ },
+ "2010": {
+  "conf": "low",
+  "ratings": {
+   "opening": null,
+   "middle_order": null,
+   "finishing": 76,
+   "allrounder": 80,
+   "pace": 82,
+   "spin": null
+  },
+  "role": "All-rounder",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
+ },
+ "2011": {
+  "conf": "low",
+  "ratings": {
+   "opening": null,
+   "middle_order": null,
+   "finishing": null,
+   "allrounder": null,
+   "pace": null,
+   "spin": 84
+  },
+  "role": "Spinner",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
+ },
+ "2012": {
+  "conf": "low",
+  "ratings": {
+   "opening": 74,
+   "middle_order": 82,
+   "finishing": null,
+   "allrounder": null,
+   "pace": null,
+   "spin": null
+  },
+  "role": "Batsman",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
+ },
+ "2013": {
+  "conf": "low",
+  "ratings": {
+   "opening": 74,
+   "middle_order": 82,
+   "finishing": 72,
+   "allrounder": null,
+   "pace": null,
+   "spin": null
+  },
+  "role": "Batsman",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
+ },
+ "2014": {
+  "conf": "low",
+  "ratings": {
+   "opening": null,
+   "middle_order": null,
+   "finishing": null,
+   "allrounder": null,
+   "pace": 80,
+   "spin": null
+  },
+  "role": "Bowler",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
+ },
+ "2015": {
+  "conf": "low",
+  "ratings": {
+   "opening": 84,
+   "middle_order": 76,
+   "finishing": null,
+   "allrounder": null,
+   "pace": null,
+   "spin": null
+  },
+  "role": "Batsman",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
+ },
+ "2016": {
+  "conf": "low",
+  "ratings": {
+   "opening": null,
+   "middle_order": 66,
+   "finishing": 80,
+   "allrounder": 76,
+   "pace": 68,
+   "spin": null
+  },
+  "role": "All-rounder",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
+ },
+ "2017": {
+  "conf": "low",
+  "ratings": {
+   "opening": 82,
+   "middle_order": 66,
+   "finishing": null,
+   "allrounder": null,
+   "pace": null,
+   "spin": null
+  },
+  "role": "Batsman",
+  "summary": "Rating is a hand estimate, not computed from match data.",
+  "sources": []
  }
 }
