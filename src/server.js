@@ -89,6 +89,8 @@ function handle(room, pid, m, ws) {
     case 'save_team': return room.saveTeam(pid);
     case 'counter_trade': return room.counterTrade(pid, Number(m.trade_id), ints(m.give), ints(m.get), Number(m.cash) || 0, m.message);
     case 'respond_trade': return room.respondTrade(pid, Number(m.trade_id), !!m.accept, m.message);
+    case 'myst': return room.mysteryAction(pid, String(m.do), t, Number(m.inc));
+    case 'market': return room.setMarket(pid, Number(m.player), !!m.on);
     case 'quick_sell': return room.quickSell(pid, Number(m.player), t);
     case 'cancel_trade': return room.cancelTrade(pid, Number(m.trade_id));
     case 'h2h': return send(ws, { type: 'h2h', result: room.headToHead(String(m.a), String(m.b), m.n) });
@@ -212,7 +214,7 @@ setInterval(() => {
   for (const room of rooms.values()) {
     let changed = false;
     try { changed = room.tick(now()); } catch (e) { console.error(e); }
-    if (changed || (room.phase === 'auction' && room.step === 'bidding' && !room.paused && beat % 4 === 0)) broadcast(room);
+    if (changed || (room.phase === 'auction' && (room.step === 'bidding' || room.step === 'mystery') && !room.paused && beat % 4 === 0)) broadcast(room);
   }
 }, 500);
 

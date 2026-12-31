@@ -32,8 +32,6 @@ const batLabel = (p) => (p.bat === 'L' ? 'Left-hand batter' : p.bat ? 'Right-han
 const roleLabel = (p) => (p.type === 'Batsman' ? (p.wicketkeeper ? 'Wicketkeeper-batter' : 'Batter') : p.type === 'Bowler' ? (PACE.includes(p.bowl) || !p.bowl ? 'Fast bowler' : 'Bowler') : p.type === 'Spinner' ? 'Spin bowler' : 'All-rounder');
 const isLegend = (p) => !!(window.LEGENDS && window.LEGENDS[p.name]);          // has a sold animation
 const isEliteOnly = (p) => !!p.photo && !isLegend(p);                          // has a card photo but no animation
-const GOTO_PLAYERS = new Set(["Noor Ahmed", "Ravichandran Ashwin", "Devon Conway", "Khaleel Ahmed", "Anshul Kamboj", "Rahul Tripathi", "Sam Curran", "Jamie Overton", "Dewald Brevis", "Ruturaj Gaikwad", "MS Dhoni", "Shivam Dube", "Ravindra Jadeja", "Matheesha Pathirana", "Suresh Raina", "Dwayne Bravo", "Shane Watson", "Ben Stokes", "Harbhajan Singh", "Ambati Rayudu", "Robin Uthappa", "Albie Morkel", "Trent Boult", "Deepak Chahar", "Naman Dhir", "Will Jacks", "Mitchell Santner", "Ryan Rickelton", "Karn Sharma", "Piyush Chawla", "Jonny Bairstow", "Rohit Sharma", "Suryakumar Yadav", "Tilak Varma", "Shreyas Gopal", "Hardik Pandya", "Jasprit Bumrah", "Lasith Malinga", "Kieron Pollard", "Mitchell McClenaghan", "Chris Lynn", "Josh Hazlewood", "Phil Salt", "Jitesh Sharma", "Bhuvneshwar Kumar", "Liam Livingstone", "Rasikh Salam", "Krunal Pandya", "Tim David", "Suyash Sharma", "Devdutt Padikkal", "Lungi Ngidi", "Mayank Agarwal", "Yash Dayal", "Virat Kohli", "Rajat Patidar", "Dinesh Karthik", "Cameron Green", "AB de Villiers", "Chris Gayle", "Venkatesh Iyer", "Anrich Nortje", "Quinton de Kock", "Angkrish Raghuvanshi", "Vaibhav Arora", "Manish Pandey", "Moeen Ali", "Ajinkya Rahane", "Sunil Narine", "Rinku Singh", "Andre Russell", "Harshit Rana", "Varun Chakravarthy", "Shakib Al Hasan", "Yusuf Pathan", "KL Rahul", "Mitchell Starc", "T Natarajan", "Ashutosh Sharma", "Mohit Sharma", "Faf du Plessis", "Donovan Ferreira", "Vipraj Nigam", "Karun Nair", "Mustafizur Rahman", "Prithvi Shaw", "David Warner", "Tristan Stubbs", "Axar Patel", "Abishek Porel", "Kuldeep Yadav", "Steve Smith", "Mayank Markande", "Ishan Kishan", "Mohammed Shami", "Harshal Patel", "Rahul Chahar", "Eshan Malinga", "Jaydev Unadkat", "Aniket Verma", "Travis Head", "Pat Cummins", "Abhishek Sharma", "Heinrich Klaasen", "Nitish Kumar Reddy", "Jofra Archer", "Tushar Deshpande", "Wanindu Hasaranga", "Maheesh Theekshana", "Nitish Rana", "Akash Madhwal", "Vaibhav Suryavanshi", "Navdeep Saini", "Nandre Burger", "Sanju Samson", "Yashasvi Jaiswal", "Riyan Parag", "Dhruv Jurel", "Shimron Hetmyer", "Sandeep Sharma", "Chris Morris", "Shreyas Iyer", "Arshdeep Singh", "Yuzvendra Chahal", "Marcus Stoinis", "Marco Jansen", "Nehal Wadhera", "Glenn Maxwell", "Priyansh Arya", "Josh Inglis", "Lockie Ferguson", "Vijaykumar Vyshak", "Harpreet Brar", "Suryansh Shedge", "Kyle Jamieson", "Shashank Singh", "Shikhar Dhawan", "Prabhsimran Singh", "Rishabh Pant", "Avesh Khan", "David Miller", "Abdul Samad", "Mitchell Marsh", "Aiden Markram", "Shahbaz Ahmed", "Prince Yadav", "Naveen-ul-Haq", "Shardul Thakur", "Nicholas Pooran", "Ayush Badoni", "Ravi Bishnoi", "Mohsin Khan", "Mayank Yadav", "Amit Mishra", "Krishnappa Gowtham", "Digvesh Rathi", "Jos Buttler", "Mohammed Siraj", "Kagiso Rabada", "Prasidh Krishna", "Washington Sundar", "Ishant Sharma", "Sai Kishore", "Umesh Yadav", "Kane Williamson", "Kartik Tyagi", "Shahrukh Khan", "Shubman Gill", "Wriddhiman Saha", "Sai Sudharsan", "Rashid Khan", "Rahul Tewatia", "Jason Holder", "Allah Ghazanfar", "Murugan Ashwin", "Shivam Mavi", "Sarfaraz Khan", "Sakib Hussain", "Akeal Hosein"]);                                                      // names exactly as in data/players.json
-const isGoto = (p) => GOTO_PLAYERS.has(p.name);
 const initials = (n) => n.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 // a drawn shirt in the team's colours with the player's surname on the back (no logos or photos needed)
 function jersey(p, c1, c2, mini) {
@@ -240,12 +238,13 @@ function render() {
   const host = S.host_id === me;
   setHTML('topr', `${S.phase === 'auction' ? `<span class="livepill ${S.paused ? 'p' : ''}"><i></i>${S.paused ? 'Paused' : 'Live'}</span>` : ''}<button class="btn sm" data-act="home" title="Back to the home screen">⌂ Home</button><button class="iconbtn" data-act="sound" title="Sound effects" aria-label="Toggle sound">${soundOn ? '🔊' : '🔇'}</button><input type="range" id="vol" class="volr" min="0" max="100" step="1" title="Volume" aria-label="Volume">
     <span class="pill">Room <b>${S.code}</b></span>${mine ? `<span class="pill">${badge(mine, 'sm')}${esc(mine.team_name)}</span>` : ''}
-    ${mine && ['auction', 'finished'].includes(S.phase) ? `<button class="btn sm tradebtn" data-act="tgo">🔁 Trades${myInbox() ? `<i class="nb">${myInbox()}</i>` : ''}</button>` : ''}
+    ${mine && ['auction', 'finished'].includes(S.phase) ? `<button class="btn sm tradebtn" data-act="drawer">🔁 Trade alerts${alertCount() ? `<i class="nb">${alertCount()}</i>` : ''}</button>` : ''}
     ${host && S.phase === 'auction' ? `<button class="btn sm ${endArm ? 'armed' : 'danger'}" data-act="endauc">${endArm ? 'Click again to end' : 'End auction'}</button>` : ''}`);
   setHTML('stage', stageHTML());
   setHTML('teams', teamsHTML());
   setHTML('xi', xiHTML());
   setHTML('trade', tradeHTML());
+  drawMarket();
   feedSeen = feedSeq;
   document.body.classList.toggle('live', S.phase === 'auction' && S.step === 'bidding' && !S.paused);
   tickTimers();
@@ -300,6 +299,7 @@ function lobbyHTML(host) {
         <label class="f">Joining after the auction starts<select id="s_lj"><option value="1" ${+val('s_lj', s.late_join === false ? 0 : 1) ? 'selected' : ''}>I will decide each time</option><option value="0" ${!+val('s_lj', s.late_join === false ? 0 : 1) ? 'selected' : ''}>Not allowed</option></select></label></div>
       <div class="row" style="margin-top:12px"><label class="f">Computer teams<select id="s_bots">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${+val('s_bots', s.bots || 0) === n ? 'selected' : ''}>${n ? n + ' computer team' + (n > 1 ? 's' : '') + ' (random funny names)' : 'None: only real players'}</option>`).join('')}</select></label>
         <label class="f">Trade with computer teams<select id="s_bt"><option value="1" ${val('s_bt', s.bot_trades === false ? 0 : 1) == 1 ? 'selected' : ''}>Allowed</option><option value="0" ${val('s_bt', s.bot_trades === false ? 0 : 1) == 0 ? 'selected' : ''}>Not allowed</option></select></label>
+        <label class="f">Surprise mode (mystery players)<select id="s_sp"><option value="0">Off</option><option value="1" ${val('s_sp', s.surprise ? 1 : 0) == 1 ? 'selected' : ''}>On</option></select></label>
         <label class="f">Player selection timer<select id="s_sw">${[[0, 'No timer: wait for everyone'], [60, '1 minute'], [120, '2 minutes'], [180, '3 minutes'], [300, '5 minutes'], [600, '10 minutes']].map(([v, l]) => `<option value="${v}" ${+val('s_sw', s.selection_window) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
       <div class="row" style="margin-top:12px"><label class="f">Auction order<select id="s_mix"><option value="0" ${!+val('s_mix', s.mix ? 1 : 0) ? 'selected' : ''}>Pool by pool (I choose the order)</option><option value="1" ${+val('s_mix', s.mix ? 1 : 0) ? 'selected' : ''}>Mix (all players jumbled, a surprise)</option></select></label></div>
       <div class="row" style="margin-top:12px;${+val('s_mix', s.mix ? 1 : 0) ? 'opacity:.4;pointer-events:none' : ''}">${po(0)}${po(1)}${po(2)}${po(3)}</div>
@@ -314,6 +314,58 @@ function lobbyHTML(host) {
     <div class="teamlist">${teams}</div><div class="rule"></div>${settingsSummary()}${host ? '' : '<p class="sub" style="margin-top:14px">Waiting for the host to choose the players.</p>'}</div>${form}`;
 }
 
+// ---------- trade market drawer ----------
+const GO_TO_EXTRA = ["Noor Ahmed", "Ravichandran Ashwin", "Devon Conway", "Khaleel Ahmed", "Anshul Kamboj", "Rahul Tripathi", "Sam Curran", "Jamie Overton", "Dewald Brevis", "Ruturaj Gaikwad", "MS Dhoni", "Shivam Dube", "Ravindra Jadeja", "Matheesha Pathirana", "Suresh Raina", "Dwayne Bravo", "Shane Watson", "Ben Stokes", "Harbhajan Singh", "Ambati Rayudu", "Robin Uthappa", "Albie Morkel", "Trent Boult", "Deepak Chahar", "Naman Dhir", "Will Jacks", "Mitchell Santner", "Ryan Rickelton", "Karn Sharma", "Piyush Chawla", "Jonny Bairstow", "Rohit Sharma", "Suryakumar Yadav", "Tilak Varma", "Shreyas Gopal", "Hardik Pandya", "Jasprit Bumrah", "Lasith Malinga", "Kieron Pollard", "Mitchell McClenaghan", "Chris Lynn", "Josh Hazlewood", "Phil Salt", "Jitesh Sharma", "Bhuvneshwar Kumar", "Liam Livingstone", "Rasikh Salam", "Krunal Pandya", "Tim David", "Suyash Sharma", "Devdutt Padikkal", "Lungi Ngidi", "Mayank Agarwal", "Yash Dayal", "Virat Kohli", "Rajat Patidar", "Dinesh Karthik", "Cameron Green", "AB de Villiers", "Chris Gayle", "Venkatesh Iyer", "Anrich Nortje", "Quinton de Kock", "Angkrish Raghuvanshi", "Vaibhav Arora", "Manish Pandey", "Moeen Ali", "Ajinkya Rahane", "Sunil Narine", "Rinku Singh", "Andre Russell", "Harshit Rana", "Varun Chakravarthy", "Shakib Al Hasan", "Yusuf Pathan", "KL Rahul", "Mitchell Starc", "T Natarajan", "Ashutosh Sharma", "Mohit Sharma", "Faf du Plessis", "Donovan Ferreira", "Vipraj Nigam", "Karun Nair", "Mustafizur Rahman", "Prithvi Shaw", "David Warner", "Tristan Stubbs", "Axar Patel", "Abishek Porel", "Kuldeep Yadav", "Steve Smith", "Mayank Markande", "Ishan Kishan", "Mohammed Shami", "Harshal Patel", "Rahul Chahar", "Eshan Malinga", "Jaydev Unadkat", "Aniket Verma", "Travis Head", "Pat Cummins", "Abhishek Sharma", "Heinrich Klaasen", "Nitish Kumar Reddy", "Jofra Archer", "Tushar Deshpande", "Wanindu Hasaranga", "Maheesh Theekshana", "Nitish Rana", "Akash Madhwal", "Vaibhav Suryavanshi", "Navdeep Saini", "Nandre Burger", "Sanju Samson", "Yashasvi Jaiswal", "Riyan Parag", "Dhruv Jurel", "Shimron Hetmyer", "Sandeep Sharma", "Chris Morris", "Shreyas Iyer", "Arshdeep Singh", "Yuzvendra Chahal", "Marcus Stoinis", "Marco Jansen", "Nehal Wadhera", "Glenn Maxwell", "Priyansh Arya", "Josh Inglis", "Lockie Ferguson", "Vijaykumar Vyshak", "Harpreet Brar", "Suryansh Shedge", "Kyle Jamieson", "Shashank Singh", "Shikhar Dhawan", "Prabhsimran Singh", "Rishabh Pant", "Avesh Khan", "David Miller", "Abdul Samad", "Mitchell Marsh", "Aiden Markram", "Shahbaz Ahmed", "Prince Yadav", "Naveen-ul-Haq", "Shardul Thakur", "Nicholas Pooran", "Ayush Badoni", "Ravi Bishnoi", "Mohsin Khan", "Mayank Yadav", "Amit Mishra", "Krishnappa Gowtham", "Digvesh Rathi", "Jos Buttler", "Mohammed Siraj", "Kagiso Rabada", "Prasidh Krishna", "Washington Sundar", "Ishant Sharma", "Sai Kishore", "Umesh Yadav", "Kane Williamson", "Kartik Tyagi", "Shahrukh Khan", "Shubman Gill", "Wriddhiman Saha", "Sai Sudharsan", "Rashid Khan", "Rahul Tewatia", "Jason Holder", "Allah Ghazanfar", "Murugan Ashwin", "Shivam Mavi", "Sarfaraz Khan", "Sakib Hussain", "Akeal Hosein"];   // names for the Go-to players button (elite and legendary players are always included)
+let mkHist = false, drOpen = false, mkForm = '', mystAt = {};
+const mkSkip = new Set();
+const myTrades = () => (S.trades || []).filter((x) => x.status === 'pending' && (x.to === me || x.to_id === me));
+const alertCount = () => myInbox() + (S.market || []).filter((x) => x.team_id !== me && !mkSkip.has(x.team_id + x.id)).length;
+const mktBtn = (id) => (['auction', 'finished'].includes(S.phase) ? `<button class="xbtn mkt ${(S.market || []).some((x) => x.team_id === me && x.id === id) ? 'on' : ''}" data-act="mkt" data-id="${id}">${(S.market || []).some((x) => x.team_id === me && x.id === id) ? 'In trade market ✓' : 'Send to trade market'}</button>` : '');
+const tradeLine = (x) => `<div class="fd" style="--c:${x.ac}"><i></i><span><b>${esc(x.a)}</b> traded ${x.a_gives.length ? esc(x.a_gives.join(', ')) : 'no player'} to <b>${esc(x.b)}</b>${x.b_gives.length ? ' for ' + esc(x.b_gives.join(', ')) : ''}${x.cash ? ` (${x.cash > 0 ? esc(x.a) + ' paid ' : esc(x.b) + ' paid '}${money(Math.abs(x.cash))})` : ''}</span></div>`;
+function drawMarket() {
+  let d = document.getElementById('market');
+  if (!d) { d = document.createElement('aside'); d.id = 'market'; document.body.appendChild(d); }
+  const open = drOpen && S && ['auction', 'finished'].includes(S.phase);
+  d.className = open ? 'open' : '';
+  if (!open) return;
+  if (d.contains(document.activeElement) && document.activeElement.id === 'mk_cash') return;   // do not wipe what is being typed
+  const mine = (S.market || []).filter((x) => x.team_id === me), others = (S.market || []).filter((x) => x.team_id !== me);
+  const squad = (T(me) || {}).squad || [];
+  const picked = new Set([...d.querySelectorAll('input[type=checkbox]:checked')].map((x) => +x.value));
+  const row = (x) => { const k = x.team_id + x.id, off = mkSkip.has(k), t = T(x.team_id);
+    return `<div class="mkrow ${off ? 'off' : ''}"><div><b>${esc(x.player.name)}</b><small>${esc(t ? t.team_name : '')} · ${x.player.type}</small></div><div><button class="btn sm pri" data-act="moffer" data-key="${k}" ${off ? 'disabled' : ''}>Send offer</button> <button class="btn sm" data-act="mskip" data-key="${k}" ${off ? 'disabled' : ''}>Not interested</button></div></div>`
+      + (mkForm === k && !off ? `<div class="mkform">${squad.map((p) => { const id = p.id ?? p.player?.id, n = p.name ?? p.player?.name; return `<label><input type="checkbox" value="${id}" ${picked.has(id) ? 'checked' : ''}> ${esc(n)}</label>`; }).join('')}<label>Cash (₹ Cr) <input type="number" id="mk_cash" min="0" step="0.25" value="0"></label><button class="btn sm pri" data-act="msend" data-to="${x.team_id}" data-id="${x.id}">Send</button></div>` : ''); };
+  const log = (S.trade_log || []).slice().reverse();
+  const head = `<div class="mkrow"><h2>${mkHist ? 'Trading history' : 'Trade alerts'}</h2><button class="btn sm" data-act="drawer">✕ Close</button></div><button class="btn sm" style="margin-top:10px" data-act="mkhist">${mkHist ? '← Back to trade alerts' : `🕘 Trading history (${log.length})`}</button>`;
+  if (mkHist) { d.innerHTML = head + `<div class="panel">${log.length ? `<div class="log">${log.map(tradeLine).join('')}</div>` : '<p class="sub">No trades have been completed yet.</p>'}</div>`; return; }
+  d.innerHTML = head
+    + `<div class="panel"><h2>Offers for you (${myInbox()})</h2>${myInbox() ? '<button class="btn sm pri" data-act="tgo">View, accept or counter</button>' : '<p class="sub">No new offers.</p>'}</div>`
+    + `<div class="panel"><h2>In the trade market (${mine.length + others.length})</h2>${mine.map((x) => `<div class="mkrow"><div><b>${esc(x.player.name)}</b><small>Your player</small></div><button class="btn sm" data-act="mkt" data-id="${x.id}">Withdraw</button></div>`).join('')}${others.map(row).join('') || (mine.length ? '' : '<p class="sub">No players are listed yet.</p>')}</div>`;
+}
+// ---------- mystery player ----------
+function mysteryHTML(steps) {
+  const m = S.myst, c = S.current, key = `${S.code}:${m ? m.player.id : 'x'}`;
+  const hands = (holder) => `<div class="myhands">${S.teams.filter((t) => !t.removed && (!m || t.id !== m.owner)).map((t) => `<div class="${t.id === holder ? 'hi' : ''}" style="--c:${t.color || 'var(--acc)'}"><i></i><span>${esc(t.team_name)}${m && m.offers[t.id] ? `<small>${money(m.offers[t.id])}</small>` : m && m.passed.includes(t.id) ? '<small>Pass</small>' : ''}</span></div>`).join('')}</div>`;
+  const inc = S.settings.increments;
+  if (!m) return `<div class="lot myst"><div class="myh">Mystery Player</div><div class="mycard"><div class="mywrap">?</div></div>
+    <div class="myamt"><small>${c.holder_id ? 'Highest bid' : 'Opening price'}</small>${money(c.holder_id ? c.bid : S.settings.base_price)}</div>${hands(c.holder_id)}
+    <div class="mybtns">${(c.holder_id ? inc : [0]).map((v) => `<button class="btn pri" data-act="bid" data-inc="${v || inc[0]}" ${c.holder_id === me ? 'disabled' : ''}>${v ? '+' + money(v) : 'Bid'}</button>`).join('')}<button class="btn" data-act="pass" ${c.holder_id === me ? 'disabled' : ''}>Not interested</button></div><p class="sub">${Math.ceil(c.remaining)} seconds</p></div>`;
+  mystAt[key] ||= performance.now();
+  const age = (performance.now() - mystAt[key]) / 1000, p = m.player, own = m.owner === me, o = T(m.owner);
+  const b = (d, l, v = 0, pri = '') => `<button class="btn ${pri}" data-act="myst" data-do="${d}" data-inc="${v}">${l}</button>`;
+  let btns = '';
+  if (m.stage === 'decide') btns = own ? b('keep', 'Keep', 0, 'pri') + b('discard', 'Discard') + b('resell', 'Resell') : `<p class="sub">${esc(o.team_name)} is deciding</p>`;
+  if (m.stage === 'resale') btns = own || m.passed.includes(me) ? '<p class="sub">Resale bidding is open</p>' : (m.holder ? inc.map((v) => b('bid', '+' + money(v), v, 'pri')).join('') : b('bid', 'Bid ' + money(S.settings.base_price), 0, 'pri')) + b('pass', 'Pass');
+  if (m.stage === 'offer') btns = own ? b('sell', `Sell · ${m.bid >= m.price ? 'profit ' + money(m.bid - m.price) : 'loss ' + money(m.price - m.bid)}`, 0, 'pri') + b('hold', 'Keep player') : `<p class="sub">${esc(o.team_name)} is deciding whether to sell</p>`;
+  const value = Math.round(p.rating || 0);
+  return `<div class="lot myst ${m.stage === 'decide' ? 'open' : 'sale'}" style="--age:${-age}s"><div class="myh">${m.stage === 'decide' ? 'Revealed' : 'Resale'}</div>
+    <div class="mycard"><div class="mywrap">?</div><div class="myface">${p.photo ? `<img src="${esc(p.photo)}" alt="">` : ''}<b>${esc(p.name)}</b></div></div>
+    <div class="myclues"><span>${p.overseas ? 'Overseas' : 'Indian'}</span><span>${p.type}</span>${value ? `<span>Rating ${value}</span>` : ''}</div>
+    <p class="myverdict">${esc(o.team_name)} paid ${money(m.price)}${value ? ` · ${value >= 80 ? 'A steal?' : value >= 65 ? 'A fair buy' : 'A gamble'}` : ''}</p>
+    ${m.stage === 'decide' ? '' : `<div class="myamt"><small>${m.holder ? 'Highest resale bid · ' + esc((T(m.holder) || {}).team_name || '') : 'Resale starts at'}</small>${money(m.holder ? m.bid : S.settings.base_price)}</div>${hands(m.holder)}`}
+    <div class="mybtns">${btns}</div><p class="sub">${Math.ceil(m.remaining)} seconds</p></div>`;
+}
+
 function selectionHTML(host) {
   if (!selDraft) { selDraft = new Set(S.my_selection); wishDraft = new Set(S.my_wish); }
   const mine = T(me) || {}, closed = S.pool_size > 0, q = (val('q', '') || '').toLowerCase();
@@ -321,9 +373,8 @@ function selectionHTML(host) {
   const teamCodes = Object.keys(FR).filter((k) => S.players.some((p) => p.team === k));
   const teamOpts = `<option value="all" ${selTeam === 'all' ? 'selected' : ''}>All teams (${S.players.length} players)</option>` + teamCodes.map((k) => `<option value="${k}" ${selTeam === k ? 'selected' : ''}>${esc(FR[k].name)} (${S.players.filter((p) => p.team === k).length})</option>`).join('') + `<option value="other" ${selTeam === 'other' ? 'selected' : ''}>Other players, no IPL 2024 or 2025 match (${S.players.filter((p) => !p.team).length})</option>`;
   const leg = S.players.filter(isLegend), eli = S.players.filter(isEliteOnly), lAll = leg.length > 0 && leg.every((p) => selDraft.has(p.id)), eAll = eli.length > 0 && eli.every((p) => selDraft.has(p.id));
-  const goto = S.players.filter(isGoto), gAll = goto.length > 0 && goto.every((p) => selDraft.has(p.id));
   const teamList = S.players.filter(inTeam), teamPicked = teamList.filter((p) => selDraft.has(p.id)).length;
-  const inGrp = (p) => selGrp === 'all' || (selGrp === 'legend' && isLegend(p)) || (selGrp === 'elite' && isEliteOnly(p)) || (selGrp === 'star' && (isLegend(p) || isEliteOnly(p))) || (selGrp === 'goto' && isGoto(p));
+  const inGrp = (p) => selGrp === 'all' || (selGrp === 'legend' && isLegend(p)) || (selGrp === 'elite' && isEliteOnly(p)) || (selGrp === 'star' && (isLegend(p) || isEliteOnly(p)));
   const list = S.players.filter((p) => inTeam(p) && inGrp(p) && (selTab === 'All' || (selTab === 'Wishlist' ? wishDraft.has(p.id) : p.type === selTab)) && p.name.toLowerCase().includes(q));
   const cnt = (t) => (t === 'Wishlist' ? wishDraft.size : S.players.filter((p) => selDraft.has(p.id) && (t === 'All' || p.type === t)).length);
   const tabs = ['All', ...POOLS, 'Wishlist'].map((t) => `<button class="tab ${selTab === t ? 'on' : ''}" data-act="tab" data-t="${t}">${t === 'Wishlist' ? '★ ' : ''}${t} ${cnt(t)}</button>`).join('');
@@ -337,7 +388,7 @@ function selectionHTML(host) {
   if (mine.ready) return bar + `<div class="panel"><h2>Waiting room</h2><p class="sub">${short ? `${short} more players are needed. Edit your picks to add some.` : timed ? 'The auction starts when the timer ends, or sooner if everyone is ready and the host starts it.' : 'The host can start once everyone is ready.'}</p>${who}<div class="row" style="margin-top:18px"><button class="btn fit" data-act="ready" data-on="0">Edit my picks</button>${host ? `<button class="btn pri fit" data-act="startauc" ${short || S.teams.some((t) => !t.removed && !t.ready) ? 'disabled' : ''}>Start the auction</button>` : ''}</div></div>`;
   return bar + (window.extraSelHTML ? extraSelHTML(host) : '') + `<div class="panel">${who}</div><div class="panel"><h2>Choose the players you want in the auction</h2>
     <p class="sub" style="margin-bottom:12px">Everyone picks. A player chosen by two teams counts once. Tap the star to wishlist a player. ${closed ? `<b style="color:var(--tx)">${S.pool_size} players will go under the hammer.</b>` : `<span id="savedmsg">${selSaved ? 'Your picks are saved.' : 'Saving…'}</span>`}</p>
-    ${closed ? '' : `<div class="tabs">${tabs}</div><div class="row selbar"><label class="f">Team squad<select id="selteam">${teamOpts}</select></label><label class="f">Search players<input type="text" id="q" placeholder="Type a name" autocomplete="off" value="${esc(val('q', ''))}"></label><button class="btn fit elite" data-act="legend" title="Players who have their own sold animation">👑 ${lAll ? 'Remove' : 'Add'} legendary players (${leg.length})</button><button class="btn fit elite" data-act="elite" title="Players who have a card photo">★ ${eAll ? 'Remove' : 'Add'} elite players (${eli.length})</button><button class="btn fit elite" data-act="goto" ${goto.length ? '' : 'disabled'}>🎯 ${gAll ? 'Remove' : 'Add'} go-to players (${goto.length})</button>${selTeam !== 'all' ? `<button class="btn fit" data-act="teamall">${teamPicked === teamList.length ? 'Clear this team' : `Select all ${teamList.length}`}</button><span class="sub">${teamPicked} of ${teamList.length} picked</span>` : ''}</div><div class="tabs grp">${[['all', 'All players'], ['legend', `👑 Legendary (${leg.length})`], ['elite', `★ Elite (${eli.length})`], ['star', 'Legendary + Elite'], ['goto', `🎯 Go-to (${goto.length})`]].map(([g, t]) => `<button class="tab ${selGrp === g ? 'on' : ''}" data-act="grp" data-g="${g}">${t}</button>`).join('')}</div><div class="plist">${cards}</div>${shown.length < list.length ? `<div class="row"><button class="btn fit" data-act="showall">Show all ${list.length} players</button><span class="sub">Showing ${shown.length}. Pick a team above or search to narrow the list.</span></div>` : ''}`}
+    ${closed ? '' : `<div class="tabs">${tabs}</div><div class="row selbar"><label class="f">Team squad<select id="selteam">${teamOpts}</select></label><label class="f">Search players<input type="text" id="q" placeholder="Type a name" autocomplete="off" value="${esc(val('q', ''))}"></label><button class="btn fit elite" data-act="goto">⭐ Go-to players</button><button class="btn fit elite" data-act="legend" title="Players who have their own sold animation">👑 ${lAll ? 'Remove' : 'Add'} legendary players (${leg.length})</button><button class="btn fit elite" data-act="elite" title="Players who have a card photo">★ ${eAll ? 'Remove' : 'Add'} elite players (${eli.length})</button>${selTeam !== 'all' ? `<button class="btn fit" data-act="teamall">${teamPicked === teamList.length ? 'Clear this team' : `Select all ${teamList.length}`}</button><span class="sub">${teamPicked} of ${teamList.length} picked</span>` : ''}</div><div class="tabs grp">${[['all', 'All players'], ['legend', `👑 Legendary (${leg.length})`], ['elite', `★ Elite (${eli.length})`], ['star', 'Legendary + Elite']].map(([g, t]) => `<button class="tab ${selGrp === g ? 'on' : ''}" data-act="grp" data-g="${g}">${t}</button>`).join('')}</div><div class="plist">${cards}</div>${shown.length < list.length ? `<div class="row"><button class="btn fit" data-act="showall">Show all ${list.length} players</button><span class="sub">Showing ${shown.length}. Pick a team above or search to narrow the list.</span></div>` : ''}`}
     <div class="row" style="margin-top:18px">${host ? '<button class="btn fit" data-act="backlobby">← Back to waiting room</button>' : ''}<button class="btn pri fit" data-act="ready" data-on="1">I’m ready</button></div></div>`;
 }
 
@@ -354,20 +405,21 @@ function bidState() {
 function auctionHTML(host) {
   const c = S.current, s = S.settings, mine = T(me);
   const purses = S.teams.filter((t) => !t.removed).map((t) => `<div class="pur ${c && c.holder_id === t.id ? 'hi' : ''}" style="--c:${accentOf(t.color)}">${badge(t, 'sm')}<div class="nm"><b>${esc(t.team_name)}${t.bot ? ' 🤖' : ''}</b><span>${t.squad.length} of ${s.squad_size} players${t.late ? ' · joined late' : ''}</span></div><div class="mn" data-key="p:${t.id}" data-roll="${t.purse}">${money(t.purse)}</div>${rmBtn(t)}</div>`).join('');
-  const tl = (S.trade_log || []).slice().reverse();
-  const tradeAlertsHTML = tl.length ? `<div class="panel"><h2>Trade alerts</h2><div class="log feed">${tl.map((x) => `<div class="fd" style="--c:${x.ac}"><i></i><span><b>${esc(x.a)}</b> traded ${x.a_gives.length ? esc(x.a_gives.join(', ')) : 'no player'} to <b>${esc(x.b)}</b>${x.b_gives.length ? ' for ' + esc(x.b_gives.join(', ')) : ''}${x.cash ? ` (${x.cash > 0 ? esc(x.a) + ' paid ' : esc(x.b) + ' paid '}${money(Math.abs(x.cash))})` : ''}</span></div>`).join('')}</div></div>` : '';
+  const tl = (S.trade_log || []).slice(-8).reverse();
+  const tradeAlertsHTML = tl.length ? `<div class="panel"><h2>Trade alerts</h2><div class="log feed">${tl.map(tradeLine).join('')}</div></div>` : '';
   const feedHTML = feed.slice(0, 12).map((e) => `<div class="fd ${e.id > feedSeen ? 'new' : ''}" style="--c:${e.color}"><i></i><span>${e.html}</span></div>`).join('') || '<p class="sub">Bids and sales will show up here as they happen.</p>';
   const wl = S.my_wishlist.length ? `<div class="panel"><h2>My wishlist</h2>${S.my_wishlist.map((w) => {
     const st = w.status === 'live' ? '<b class="wlive">On stage now</b>' : w.status === 'sold' ? (w.team_id === me ? '<b class="wgot">You got him for ' + money(w.price) + '</b>' : 'Sold to ' + esc(w.team) + ' for ' + money(w.price)) : w.status === 'unsold' ? 'Unsold' : 'Still to come';
     return `<div class="wl"><span>★</span><div><b>${esc(w.name)}</b><small>${st}</small></div></div>`; }).join('')}</div>` : '';
   let main = '';
-  if ((S.step === 'bidding' || S.step === 'result') && c) {
+  if (S.myst || (S.step === 'bidding' && c && c.mystery)) main = mysteryHTML(s);
+  else if ((S.step === 'bidding' || S.step === 'result') && c) {
     const holder = c.holder_id ? T(c.holder_id) : null;
     const hc = holder ? accentOf(holder.color) : '';
     const r = S.step === 'result' ? S.result : null;
     let bottom;
     if (r) {
-      bottom = `<div class="amtrow"><div class="amt"><small>${r.status === 'SOLD' ? 'Sold to ' + esc(r.team) : 'No bids'}</small>${r.status === 'SOLD' ? money(r.price) : 'Unsold'}</div></div>`;
+      bottom = `<div class="amtrow"><div class="amt"><small>${r.status === 'SOLD' ? 'Sold to ' + esc(r.team) : r.returned ? 'Discarded: back in the pool' : 'No bids'}</small>${r.status === 'SOLD' ? money(r.price) : 'Unsold'}</div></div>`;
     } else {
       const bs = bidState();
       const btns = !c.holder_id
@@ -513,7 +565,7 @@ function xcard(p, ctx, st, i, which) {
   return `<div class="xc ${ctx} ${pop}" draggable="true" data-pid="${p.id}" ${ctx === 'bench' ? `data-act="xadd" data-id="${p.id}"` : ''}>
     ${ctx === 'xi' ? `<span class="xn">${i + 1}</span>` : `<span class="xico">${roleIcon(p)}</span>`}
     <div class="xm"><b>${esc(p.name)}${tag}</b><small>${ctx === 'xi' ? `<b class="xpos">${POS[i]}</b> ` + roleIcon(p) + ' ' : ''}${sub}</small></div>
-    <div class="xa">${act}</div></div>`;
+    <div class="xa">${act}${mktBtn(p.id)}</div></div>`;
 }
 
 function xiHTML() {
@@ -714,7 +766,7 @@ function trackFeed() {
       fPrev.ni = c.not_interested.length;
     }
   }
-  if (S.step === 'result' && S.result) {
+  if (S.step === 'result' && S.result && !S.result.returned) {
     const key = [S.result.player.id, S.result.status, S.sold_log.length, S.unsold.length].join(':');
     if (key !== fPrev.res) {
       fPrev.res = key; const r = S.result, t = r.team_id ? T(r.team_id) : null;
@@ -1266,7 +1318,7 @@ const el$ = (id) => document.getElementById(id);
 const toggle = (set, id) => (set.has(id) ? set.delete(id) : set.add(id));
 function readSettings() {
   return { purse: Math.round(parseFloat(el$('s_purse').value) * 100), base_price: Math.round(parseFloat(el$('s_base').value) * 100), bid_timer: +el$('s_timer').value,
-    increments: el$('s_inc').value.split(',').map((x) => +x.trim()).filter((x) => x > 0), squad_size: +el$('s_sq').value, selection_window: +el$('s_sw').value, max_overseas: +el$('s_os').value,
+    increments: el$('s_inc').value.split(',').map((x) => +x.trim()).filter((x) => x > 0), squad_size: +el$('s_sq').value, selection_window: +el$('s_sw').value, surprise: el$('s_sp').value === '1', max_overseas: +el$('s_os').value,
     bots: +el$('s_bots').value, bot_trades: el$('s_bt').value === '1', quick_sell: el$('s_qs').value === '1', late_join: el$('s_lj').value === '1', mix: el$('s_mix').value === '1', pool_order: [0, 1, 2, 3].map((i) => el$('p' + i).value), state: el$('s_st').value, ground: el$('s_g').value, conditions: el$('s_cond').value };
 }
 
@@ -1315,8 +1367,9 @@ document.addEventListener('click', (e) => {
     case 'pick': if (S.shared) { send({ action: 'pool_edit', add: selDraft.has(id) ? [] : [id], remove: selDraft.has(id) ? [id] : [] }); return; } toggle(selDraft, id); if (!selDraft.has(id)) wishDraft.delete(id); saveSelectionSoon(); cache.stage = null; return render();
     case 'wish': if (wishDraft.has(id)) wishDraft.delete(id); else { wishDraft.add(id); selDraft.add(id); } saveSelectionSoon(); cache.stage = null; return render();
     case 'showall': selShowAll = true; cache.stage = null; return render();
-    case 'legend': case 'elite': case 'goto': {
-      const grp = S.players.filter({ legend: isLegend, elite: isEliteOnly, goto: isGoto }[el.dataset.act]), all2 = grp.length > 0 && grp.every((p) => selDraft.has(p.id));
+    case 'goto': { S.players.filter((p) => isLegend(p) || isEliteOnly(p) || GO_TO_EXTRA.includes(p.name)).forEach((p) => selDraft.add(p.id)); cache.stage = null; render(); return saveSelectionSoon(); }
+    case 'legend': case 'elite': {
+      const grp = S.players.filter(el.dataset.act === 'legend' ? isLegend : isEliteOnly), all2 = grp.length > 0 && grp.every((p) => selDraft.has(p.id));
       grp.forEach((p) => { if (all2) { selDraft.delete(p.id); wishDraft.delete(p.id); } else selDraft.add(p.id); });
       selGrp = el.dataset.act; selTeam = 'all'; selTab = 'All';       // show the group below so single players can be ticked or unticked
       saveSelectionSoon(); cache.stage = null; return render();
@@ -1396,7 +1449,16 @@ document.addEventListener('click', (e) => {
       if (rmArm !== tid) { rmArm = tid; clearTimeout(rmT); rmT = setTimeout(() => { rmArm = null; if (S) render(); }, 4000); cache.stage = null; return render(); }
       rmArm = null; clearTimeout(rmT); cache.stage = null; return send({ action: 'remove_team', team: tid });
     }
-    case 'tgo': { const tp = document.getElementById('tradepanel'); return tp && tp.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    case 'mkhist': mkHist = !mkHist; return drawMarket();
+    case 'drawer': drOpen = !drOpen; return drawMarket();
+    case 'mkt': return send({ action: 'market', player: +el.dataset.id, on: !(S.market || []).some((x) => x.team_id === me && x.id === +el.dataset.id) });
+    case 'mskip': mkSkip.add(el.dataset.key); return drawMarket();
+    case 'moffer': mkForm = mkForm === el.dataset.key ? '' : el.dataset.key; return drawMarket();
+    case 'msend': { const give = [...document.querySelectorAll('#market input[type=checkbox]:checked')].map((x) => +x.value), cash = Math.round((+el$('mk_cash').value || 0) * 100);
+      if (!give.length && !cash) return; send({ action: 'propose_trade', to: el.dataset.to, give, get: [+el.dataset.id], cash, message: '' }); mkForm = ''; return drawMarket(); }
+    case 'mresp': return send({ action: 'respond_trade', trade_id: +el.dataset.id, accept: el.dataset.ok === '1' });
+    case 'myst': return send({ action: 'myst', do: el.dataset.do, inc: +el.dataset.inc || 0 });
+    case 'tgo': { drOpen = false; drawMarket(); const tp = document.getElementById('tradepanel'); return tp && tp.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     case 'xsaveteam': xiSaving = true; return send({ action: 'save_team' });
     case 'tacc': case 'trej': { const rm = document.getElementById('r_' + id); draft['r_' + id] = ''; return send({ action: 'respond_trade', trade_id: id, accept: act === 'tacc', message: rm ? rm.value : '' }); }
     case 'tcan': return send({ action: 'cancel_trade', trade_id: id });

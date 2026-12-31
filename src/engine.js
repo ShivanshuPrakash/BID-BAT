@@ -41,7 +41,6 @@ const cleanBadge = (b) => {
     text: String(b.text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) };
 };
 const MAX_RATING_STEP = 10;
-const MAX_TEAMS = 20;   // most players (teams) in one room, computer teams included
 
 const PLAYERS = new Map();
 for (const p of JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'players.json'), 'utf8'))) PLAYERS.set(p.id, p);
@@ -79,7 +78,7 @@ const BOT_NAMES = [
   { n: 'Aggressive Ambani', k: 'spender' }, { n: 'Cautious Chacha', k: 'careful' }, { n: 'Sixer Singh', k: 'stars' },
   { n: 'L Punjabi', k: 'spender' }, { n: 'Silent Sethji', k: 'careful' }, { n: 'Last-ball Lala', k: 'balanced' },
 ];
-const BOT_COLORS = ['#e4572e', '#17bebb', '#ffc914', '#76b041', '#a45ee5', '#ff6f91', '#2e86ab', '#f18f01', '#c73e1d', '#6a994e'];
+const BOT_COLORS = ['#e4572e', '#17bebb', '#ffc914', '#76b041', '#a45ee5', '#ff6f91', '#2e86ab', '#f18f01', '#c73e1d', '#6a994e', '#4cc9f0', '#f72585', '#b5e48c', '#ffb4a2', '#9d4edd', '#2ec4b6', '#ff9f1c', '#90a4ff', '#d4a373', '#80ed99'];
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
 const fmtL = (l) => (l >= 100 ? `₹${+(l / 100).toFixed(2)} Cr` : `₹${l} L`);
@@ -104,7 +103,7 @@ class Team {
 class Room {
   constructor(hostName, teamName, settings = {}, color, badge) {
     const s = { purse: 12000, base_price: 100, bid_timer: 15, increments: [100, 250, 500], squad_size: 15, max_overseas: 8,
-      selection_window: 120, quick_sell: true, late_join: true, bots: 0, bot_trades: true, pool_order: [...POOLS], mix: false, ground: '', state: '', conditions: '', ...settings };
+      selection_window: 120, quick_sell: true, late_join: true, bots: 0, bot_trades: true, pool_order: [...POOLS], mix: false, surprise: false, ground: '', state: '', conditions: '', ...settings };
     Room.validateSettings(s);
     this.settings = s;
     this.code = roomCode();
@@ -133,7 +132,7 @@ class Room {
     if (!(s.purse > 0) || !(s.base_price > 0) || !(s.bid_timer > 0)) fail('purse, base price and timer must be positive');
     if (!Array.isArray(s.increments) || !s.increments.length || s.increments.some((i) => !(i > 0))) fail('increments must be positive numbers');
     if (!(s.max_overseas >= 0)) fail('max_overseas cannot be negative');
-    s.bot_trades = s.bot_trades !== false; s.bots = Math.max(0, Math.min(9, Math.floor(Number(s.bots) || 0))); s.quick_sell = s.quick_sell !== false; s.late_join = s.late_join !== false;
+    s.surprise = !!s.surprise; s.bot_trades = s.bot_trades !== false; s.bots = Math.max(0, Math.min(9, Math.floor(Number(s.bots) || 0))); s.quick_sell = s.quick_sell !== false; s.late_join = s.late_join !== false;
   }
   hostOnly(pid) { if (pid !== this.hostId) fail('Only the host can do that'); }
 
@@ -151,7 +150,7 @@ class Room {
     name = String(name ?? '').trim(); teamName = String(teamName ?? '').trim();
     if (!name || !teamName) fail('Your name and a team name are required');
     if (name.length > 30 || teamName.length > 30) fail('Names are limited to 30 characters');
-    if (this.teams.size >= MAX_TEAMS) fail(`Room is full (${MAX_TEAMS} teams)`);
+    if (this.teams.size >= 20) fail('Room is full (20 teams)');
     for (const t of this.teams.values()) if (t.teamName.toLowerCase() === teamName.toLowerCase()) fail('That team name is already taken');
     const f = FRANCHISES[teamName.toUpperCase()];
     const col = f ? f.c1 : (/^#[0-9a-fA-F]{6}$/.test(color || '') ? color : '#7c8cff');
@@ -202,7 +201,7 @@ class Room {
     t.wishlist = new Set(wish.filter((i) => t.selection.has(i)));
   }
   minPlayers() { return (this.active().length + this.botsToAdd()) * this.settings.squad_size; }
-  botsToAdd() { return this.phase === 'auction' || this.phase === 'finished' ? 0 : Math.max(0, Math.min(this.settings.bots, MAX_TEAMS - this.active().length)); }
+  botsToAdd() { return this.phase === 'auction' || this.phase === 'finished' ? 0 : Math.max(0, Math.min(this.settings.bots, 20 - this.active().length)); }
   timeUp(now) { return this.settings.selection_window > 0 && now >= this.selectionDeadline; }
   // host steps back from player selection to the waiting room (picks are cleared, teams and settings stay)
   backToLobby(pid) {
@@ -222,7 +221,7 @@ class Room {
     const chosen = this.candidates();
     if (chosen.length < this.minPlayers()) fail(`Need at least ${this.minPlayers()} players, only ${chosen.length} picked`);
     this.pool = chosen.sort((a, b) => a - b);
-    this.buildQueue(this.pool);
+    this.buildQueue(this.pool); this.pickMystery(this.pool);
   }
   buildQueue(ids) {
     const q = [];
@@ -400,7 +399,7 @@ class Room {
     name = String(name ?? '').trim(); teamName = String(teamName ?? '').trim();
     if (!name || !teamName) fail('Your name and a team name are required');
     if (name.length > 30 || teamName.length > 30) fail('Names are limited to 30 characters');
-    if (this.active().length >= MAX_TEAMS) fail(`Room is full (${MAX_TEAMS} teams)`);
+    if (this.active().length >= 20) fail('Room is full (20 teams)');
     for (const t of this.teams.values()) if (t.teamName.toLowerCase() === teamName.toLowerCase()) fail('That team name is already taken');
     for (const r of this.joinReqs.values()) if (r.teamName.toLowerCase() === teamName.toLowerCase()) fail('Someone is already waiting with that team name');
     const r = { id: ++this.reqSeq, name, teamName, color, badge: cleanBadge(badge) };
@@ -536,7 +535,7 @@ class Room {
   }
   canBidEver(t, player) {
     return t.squad.size < this.settings.squad_size
-      && !(player.overseas && t.overseasCount() >= this.settings.max_overseas)
+      && !(!this.mystery?.has(player.id) && player.overseas && t.overseasCount() >= this.settings.max_overseas)
       && t.purse >= this.settings.base_price
       && !this.barred.has(`${t.pid}|${player.name}`)
       && !(t.skipPlayer != null && t.skipPlayer === player.id);
@@ -550,7 +549,7 @@ class Room {
       this.current = this.queue.shift();
       this.bid = 0; this.holder = null; this.notInterested = new Set(); this.bigBid = null; this.lockUntil = 0;
       this.step = 'bidding'; this.result = null; this.paused = false;
-      this.deadline = now + this.settings.bid_timer + (INTRO_GAP[P(this.current).name] || 0);   // time for his entrance, so nobody loses bidding time
+      this.deadline = now + this.settings.bid_timer + ((!this.mystery?.has(this.current) && INTRO_GAP[P(this.current).name]) || 0);   // time for his entrance, so nobody loses bidding time
       if (!this.eligible(P(this.current)).length) this.resolve(now);
       return;
     }
@@ -609,6 +608,7 @@ class Room {
     if (this.holder) {
       const t = this.teams.get(this.holder);
       t.purse -= this.bid; t.squad.set(this.current, this.bid);
+      if (this.mystery?.has(this.current)) return this.openMystery(t, now);
       this.result = { player: this.current, status: 'SOLD', team: t.teamName, team_id: t.pid, price: this.bid };
       this.soldLog.push(this.result);
     } else {
@@ -626,6 +626,7 @@ class Room {
       return true;
     }
     if (this.phase !== 'auction' || this.paused) return false;
+    if (this.step === 'mystery') return this.mysteryTick(now);
     if (this.step === 'bidding') {
       if (this.holder === null) {
         const voters = this.eligible(P(this.current));
@@ -653,7 +654,7 @@ class Room {
     this.hostOnly(pid);
     if (this.phase !== 'auction') fail('There is no auction to end');
     if (this.step === 'bidding' && this.current != null) { this.unsold.push(this.current); this.paused = false; }
-    this.finish();
+    this.myst = null; this.finish();
   }
 
   /** Host brings one pool forward. The player on stage is not interrupted; the next players come from this pool. */
@@ -727,6 +728,7 @@ class Room {
     return tr;
   }
   checkTrade(tr) {
+    if (this.myst && [...tr.give, ...tr.get].includes(this.myst.player)) fail('Wait until the mystery round ends');
     const a = this.teams.get(tr.frm), b = this.teams.get(tr.to);
     if (tr.give.some((i) => !a.squad.has(i))) fail(`${a.teamName} does not own all offered players`);
     if (tr.get.some((i) => !b.squad.has(i))) fail(`${b.teamName} does not own all requested players`);
@@ -762,7 +764,7 @@ class Room {
     }
     tr.status = 'accepted';
     this.tradeLog.push({ seq: ++this.tradeLogSeq, a: a.teamName, b: b.teamName, ac: a.color, bc: b.color, a_gives: tr.give.map((i) => P(i).name), b_gives: tr.get.map((i) => P(i).name), cash: tr.cash });
-    if (this.tradeLog.length > 30) this.tradeLog.shift();
+    if (this.tradeLog.length > 500) this.tradeLog.shift();
     for (const o of this.trades.values()) if (o !== tr && o.status === 'pending') { try { this.checkTrade(o); } catch (e) { if (e instanceof GameError) o.status = 'cancelled'; else throw e; } }
     return tr;
   }
@@ -824,11 +826,15 @@ class Room {
         big_bid: this.bigBid ? { ...this.bigBid, team_name: this.teams.get(this.bigBid.team).teamName, lock_remaining: Math.max(0, Math.round((this.lockUntil - now) * 10) / 10) } : null,
         holder_id: this.holder, remaining: Math.round(remaining * 10) / 10, not_interested: [...this.notInterested].sort(),
         wished: !!(this.teams.get(viewer) && this.teams.get(viewer).wishlist.has(this.current)) };
+      if (this.step === 'bidding' && this.mystery?.has(this.current)) {   // nothing about him leaves the server until he is sold
+        for (const k of Object.keys(pl(this.current))) delete cur[k];
+        Object.assign(cur, { id: 0, name: 'Mystery Player', type: 'Mystery', overseas: false, wicketkeeper: false, bat: '', bowl: '', photo: null, wished: false, mystery: true });
+      }
     }
     const me = this.teams.get(viewer);
     const wishStatus = (i) => {
       if (this.phase === 'lobby' || this.phase === 'selection') return { status: 'pending' };
-      if (i === this.current) return { status: 'live' };
+      if (i === this.current) return { status: this.mystery?.has(this.current) ? 'coming' : 'live' };
       const sale = [...this.soldLog].reverse().find((x) => x.player === i && !x.returned);
       if (sale) return { status: 'sold', team: sale.team, team_id: sale.team_id, price: sale.price };
       return { status: this.queue.includes(i) ? 'upcoming' : 'unsold' };
@@ -855,6 +861,8 @@ class Room {
       ranking, ratings, feed: this.feed.slice(-8), shared: this.shared ? { name: this.shared.name, palette_id: this.shared.palette_id, ids: [...this.shared.ids].sort((a, b) => a - b) } : null,
       join_requests: viewer === this.hostId ? [...this.joinReqs.values()].map((r) => ({ id: r.id, name: r.name, team_name: r.teamName, color: r.color, badge: r.badge, ...this.lateNumbers() })) : [],
       code: this.code, phase: this.phase, step: this.step, paused: this.paused, settings: this.settings,
+      myst: this.step === 'mystery' && this.myst ? { stage: this.myst.stage, owner: this.myst.owner, price: this.myst.price, bid: this.myst.bid, holder: this.myst.holder, offers: this.myst.offers, passed: [...this.myst.passed], remaining: Math.max(0, this.myst.deadline - now), player: { ...pl(this.myst.player), rating: Math.round(rating.baseRating(this.myst.player) || 0) } } : null,
+      market: this.marketList().map((x) => ({ ...x, player: pl(x.id) })),
       host_id: this.hostId, me: viewer, teams, current: cur,
       all_saved: allSaved,
       result: this.result ? { ...this.result, player: pl(this.result.player) } : null,
@@ -864,7 +872,7 @@ class Room {
       my_selection: me ? [...me.selection].sort((a, b) => a - b) : [], pool_size: this.pool.length,
       my_wish: me ? [...me.wishlist].sort((a, b) => a - b) : [],
       my_wishlist: me ? [...me.wishlist].sort((a, b) => a - b).map((i) => ({ ...pl(i), ...wishStatus(i) })) : [],
-      trade_log: this.tradeLog.slice(-8),
+      trade_log: this.tradeLog,
       trades: [...this.trades.values()].filter((t) => t.frm === viewer || t.to === viewer).map(tv),
       players: this.phase === 'selection' ? [...RECENT].map(pl) : [],
       quick_log: this.quickLog.slice(-10).map((q) => ({ seq: q.seq, team: q.team, team_id: q.team_id, player: P(q.player).name, paid: q.paid, refund: q.refund })),
@@ -873,4 +881,5 @@ class Room {
   }
 }
 
+require('./surprise')(Room, { P, fail, shuffle });
 module.exports = { Room, GameError, PLAYERS, POOLS, FRANCHISES, RESULT_GAP, SQUAD_SIZES };

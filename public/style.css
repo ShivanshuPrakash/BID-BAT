@@ -971,3 +971,24 @@ body.abd .kbanner{-webkit-text-stroke:1px rgba(110,255,200,.8)}
 #kcash i{position:absolute;top:-8vh;left:var(--x);font:900 clamp(22px,3.4vw,38px)/1 var(--disp);font-style:normal;color:#7dffa0;text-shadow:0 0 10px rgba(80,255,140,.7);opacity:0;animation:kcash var(--d) linear var(--w) infinite;will-change:transform}
 @keyframes kcash{0%{opacity:0;transform:translate3d(0,0,0) rotate(var(--r))}10%{opacity:.9}90%{opacity:.8}100%{opacity:0;transform:translate3d(6vw,112vh,0) rotate(calc(var(--r) + 300deg))}}
 @media(prefers-reduced-motion:reduce){#krain,#kcash{display:none}}
+
+#market{position:fixed;top:0;right:0;bottom:0;width:min(390px,100%);z-index:150;overflow:auto;padding:14px;background:var(--ink);border-left:1px solid var(--line2);box-shadow:-20px 0 50px #0008;transform:translateX(105%);visibility:hidden;transition:.3s}#market.open{transform:none;visibility:visible}
+.mkrow{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}.mkrow small{display:block;color:var(--mut)}.mkrow.off{opacity:.4}
+.mkform label{display:inline-block;margin:6px 12px 6px 0}.mkform input[type=number]{width:90px}
+.xbtn.mkt{width:auto;padding:0 10px;white-space:nowrap;border-color:var(--acc)}.xbtn.mkt.on{background:var(--acc);color:var(--acc-ink)}.xc{flex-wrap:wrap}.xc .xa{flex-wrap:wrap;margin-left:auto}
+.myst{text-align:center;background:radial-gradient(ellipse at 50% 20%,#2a2415,#0a0d16 70%);border:1px solid #cfae6255}.myst.open{background:radial-gradient(ellipse at 50% 20%,#1b3550,#0a0d16 70%)}.myst.sale{background:linear-gradient(105deg,#1c0f17 50%,#0d1b3d 50%)}
+.myh{font:600 18px var(--disp);letter-spacing:.3em;text-transform:uppercase;color:#cfae62}
+.mycard{position:relative;width:150px;height:205px;margin:16px auto;perspective:800px}.mywrap,.myface{position:absolute;inset:0;border:1px solid #cfae62;border-radius:8px;backface-visibility:hidden}
+.mywrap{display:grid;place-items:center;font:600 78px var(--disp);color:#cfae62;background:linear-gradient(135deg,#191714,#2a2417 50%,#14120f)}
+.myface{display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;background:#111726}.myface img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.myface b{position:relative;font:800 22px var(--disp);padding:8px;background:#0a0d16cc}
+.open .mywrap{animation:myA .7s var(--age) ease-in both}.open .myface{animation:myB .9s calc(var(--age) + 2.9s) both}.sale .mywrap{display:none}
+@keyframes myA{0%{transform:none}100%{transform:rotateY(90deg)}}@keyframes myB{from{transform:rotateY(-90deg)}to{transform:none;box-shadow:0 0 45px #cfae6255}}
+.open .mywrap{animation-delay:calc(var(--age) + 2.2s)}
+.myclues span{display:inline-block;margin:0 10px;font:600 18px var(--disp);letter-spacing:.18em;text-transform:uppercase}.myverdict{color:#cfae62;margin:8px 0}
+.open .myclues span,.open .myverdict{animation:myIn .6s both;animation-delay:calc(var(--age) + .2s)}.open .myclues span:nth-child(2){animation-delay:calc(var(--age) + .9s)}.open .myclues span:nth-child(3){animation-delay:calc(var(--age) + 1.6s)}.open .myverdict{animation-delay:calc(var(--age) + 3.6s)}
+@keyframes myIn{from{opacity:0;transform:translateY(8px)}}
+.myamt{font:800 34px var(--disp)}.myamt small{display:block;font:600 11px var(--body);letter-spacing:.2em;text-transform:uppercase;color:var(--mut)}
+.myhands{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:14px 0}.myhands div{position:relative;padding-top:52px;min-width:70px}.myhands span{display:block;border-top:1px solid var(--line2);padding-top:6px;font-size:13px;color:var(--mut)}.myhands small{display:block}
+.myhands i{position:absolute;left:50%;top:44px;width:1px;height:0;background:#cfae62;transition:height .4s}.myhands i:after{content:"";position:absolute;left:-18px;top:-28px;width:36px;height:28px;border:1px solid #cfae62;border-top:4px solid var(--c);border-radius:50% 50% 45% 45%;background:#111726;opacity:0}
+.myhands .hi i{height:14px}.myhands .hi i:after{opacity:1}.myhands .hi span{color:var(--tx);border-color:#cfae62}
+.mybtns{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:10px 0}
